@@ -1,0 +1,4 @@
+[rust 0] edit->response median 2.50s (build 1.21s + start to first response 1.29s)
+[rust 10] edit->response median 3.09s (build 1.63s + start to first response 1.45s)
+[rust 25] edit->response median 4.04s (build 2.35s + start to first response 1.68s)
+[rust 50] edit->response median 5.45s (build 3.61s + start to first response 1.85s)

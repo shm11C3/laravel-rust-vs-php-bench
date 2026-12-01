@@ -1,0 +1,7 @@
+/out/
+__pycache__/
+.DS_Store
+/php-image/build.log
+/rust-app/target
+/rust-app/node_modules
+/rust-app/.env

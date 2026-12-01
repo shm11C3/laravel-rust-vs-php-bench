@@ -1,0 +1,393 @@
+<title>Laravel Rust vs PHP ベンチマーク</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single reading column (~46rem) with full-width figure blocks; summary first, then dev loop, build, tests, code, mapping, method. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #15171c;
+  --fg-2: #4a4f5a;
+  --muted: #737a87;
+  --line: #dde1e7;
+  --grid: #e9ecf0;
+  --code-bg: #eef1f5;
+  --php: #2a78d6;
+  --rust: #eb6834;
+  --rust-single: #1baf7a;
+  --s4: #eda100;
+  --font-display: "IBM Plex Sans JP", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121418; --surface: #1a1d23; --fg: #eceef2; --fg-2: #b9bec8; --muted: #8b919c;
+    --line: #2d323b; --grid: #252a32; --code-bg: #20242b;
+    --php: #3987e5; --rust: #d95926; --rust-single: #199e70; --s4: #c98500;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121418; --surface: #1a1d23; --fg: #eceef2; --fg-2: #b9bec8; --muted: #8b919c;
+  --line: #2d323b; --grid: #252a32; --code-bg: #20242b;
+  --php: #3987e5; --rust: #d95926; --rust-single: #199e70; --s4: #c98500;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.75;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 3rem; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.35; margin: 0; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; max-width: 42rem; }
+section { display: flex; flex-direction: column; gap: 1rem; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { color: var(--fg-2); }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+:not(pre) > code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.finding { background: var(--surface); padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.finding .big { font-family: var(--font-mono); font-size: 1.45rem; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.finding .big small { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+.finding p { font-size: 0.85rem; color: var(--fg-2); line-height: 1.6; }
+
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.1rem 0.8rem; display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+figcaption { display: flex; flex-direction: column; gap: 0.15rem; }
+figcaption .title { font-family: var(--font-display); font-weight: 700; }
+figcaption .sub { font-size: 0.82rem; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.82rem; color: var(--fg-2); }
+.legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
+.chart .lbl { fill: var(--fg-2); font-size: 11.5px; }
+.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: 0.78rem; line-height: 1.5; padding: 0.45rem 0.6rem; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px; font-variant-numeric: tabular-nums; }
+.tip b { font-family: var(--font-mono); font-weight: 500; }
+.tip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 0.35rem; }
+details { font-size: 0.85rem; }
+summary { cursor: pointer; color: var(--fg-2); }
+summary:focus-visible { outline: 2px solid var(--php); outline-offset: 2px; border-radius: 4px; }
+
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 500; color: var(--muted); font-size: 0.78rem; }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; }
+.compare > div { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.tag { font-family: var(--font-mono); font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.4rem; color: var(--fg-2); }
+.tag i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+pre { margin: 0; background: var(--code-bg); border-radius: 8px; padding: 0.8rem 0.9rem; overflow-x: auto; font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.6; }
+
+ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; max-width: 42rem; }
+.note { font-size: 0.82rem; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .chart path.series { transition: opacity .15s; } }
+</style>
+
+<main>
+  <header style="display:flex;flex-direction:column;gap:0.6rem">
+    <span class="eyebrow">laravel-rust 0.1.4 × Laravel 13.45 · Apple M4</span>
+    <h1>Laravel Rust vs PHP ベンチマーク</h1>
+    <p class="lede">同じ Post の CRUD リソース（モデル、マイグレーション、ファクトリ、7アクション、バリデーション、Inertia ページ、テスト5件）を0・10・25・50個に増やし、書き味とコード量、ビルド時間、開発ループの速さを測りました。どの規模でも、両方の実装で全テスト（最大252件）が通っています。</p>
+  </header>
+
+  <section>
+    <span class="eyebrow">要点（50リソース時）</span>
+    <div class="findings">
+      <div class="finding">
+        <span class="big">5.5<small> 秒</small> / 0.011<small> 秒</small></span>
+        <p>編集からレスポンスまで（Rust / PHP）。Rust はビルドとサーバー再起動、PHP はリロードだけ。</p>
+      </div>
+      <div class="finding">
+        <span class="big">2.8<small> 秒</small></span>
+        <p>Rust で1ファイル編集後の <code>cargo build</code>。0リソースの1.2秒から緩やかに増える程度。</p>
+      </div>
+      <div class="finding">
+        <span class="big">62<small> 秒</small> → 5<small> 秒</small></span>
+        <p>編集後のテストビルド。リソースごとのテストファイル（52バイナリ）を、1バイナリにまとめた場合。</p>
+      </div>
+      <div class="finding">
+        <span class="big">133<small> 行</small> / 170<small> 行</small></span>
+        <p>1リソースあたりのバックエンドコード（Rust 4ファイル / PHP 6ファイル）。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>開発ループ: 編集してから画面が返るまで</h2>
+    <p>PHP は保存すれば次のリクエストに反映されるので、リソースが増えても10ミリ秒前後のままです。Rust は再ビルドとサーバー再起動が挟まり、0リソースで2.5秒、50リソースで5.5秒かかりました。</p>
+    <figure>
+      <figcaption>
+        <span class="title">編集 → 最初のレスポンス（中央値、5回）</span>
+        <span class="sub">Rust: welcome ハンドラを編集 → cargo build → バイナリ起動 → GET / が200を返すまで。PHP: routes/web.php を編集 → GET /。</span>
+      </figcaption>
+      <div class="legend"><span><i style="background:var(--rust)"></i>Rust</span><span><i style="background:var(--php)"></i>PHP</span></div>
+      <div class="chart" id="c-loop"></div>
+      <details><summary>数値を表で見る</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>リソース数</th><th class="r">Rust 合計</th><th class="r">うちビルド</th><th class="r">うち起動〜初回応答</th><th class="r">PHP</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td class="r">2.50 s</td><td class="r">1.21 s</td><td class="r">1.29 s</td><td class="r">0.010 s</td></tr>
+            <tr><td>10</td><td class="r">3.09 s</td><td class="r">1.63 s</td><td class="r">1.45 s</td><td class="r">0.009 s</td></tr>
+            <tr><td>25</td><td class="r">4.04 s</td><td class="r">2.35 s</td><td class="r">1.68 s</td><td class="r">0.011 s</td></tr>
+            <tr><td>50</td><td class="r">5.45 s</td><td class="r">3.61 s</td><td class="r">1.85 s</td><td class="r">0.011 s</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </figure>
+    <p>Rust の「起動〜初回応答」が1.3〜1.9秒あるのは、ビルドし直したばかりのバイナリだからです。一度実行したバイナリなら起動は0.02〜0.09秒でした。新しい実行ファイルを macOS が初回実行時に検査しているためと考えられます（<code>route:list</code> も初回1.3〜2.0秒、2回目以降0.02〜0.15秒）。</p>
+  </section>
+
+  <section>
+    <h2>Rust のビルド時間とリソース数</h2>
+    <p>依存クレートはビルド済みとして、アプリ自身のコードだけを測りました。普段の編集で効く <code>cargo build</code> と <code>cargo check</code> は緩やかにしか伸びません。一方で、アプリのクレートをゼロからビルドする時間はリソース数にほぼ比例し、50個で15秒でした。</p>
+    <figure>
+      <figcaption>
+        <span class="title">アプリのビルド時間（中央値）</span>
+        <span class="sub">フレッシュビルドは <code>cargo clean -p</code> 後（3回）、編集後のビルドとチェックは welcome ハンドラを1行変えたあと（5回）。sccache なし。</span>
+      </figcaption>
+      <div class="legend"><span><i style="background:var(--s4)"></i>フレッシュビルド</span><span><i style="background:var(--rust)"></i>編集後 cargo build</span><span><i style="background:var(--rust-single)"></i>編集後 cargo check</span></div>
+      <div class="chart" id="c-build"></div>
+      <details><summary>数値を表で見る</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>リソース数</th><th class="r">フレッシュ</th><th class="r">編集後 build（ハンドラ）</th><th class="r">編集後 build（モデル）</th><th class="r">編集後 check</th><th class="r">バイナリサイズ</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td class="r">1.69 s</td><td class="r">1.15 s</td><td class="r">1.16 s</td><td class="r">0.41 s</td><td class="r">131 MB</td></tr>
+            <tr><td>10</td><td class="r">4.10 s</td><td class="r">1.46 s</td><td class="r">1.45 s</td><td class="r">0.56 s</td><td class="r">146 MB</td></tr>
+            <tr><td>25</td><td class="r">8.07 s</td><td class="r">2.02 s</td><td class="r">2.11 s</td><td class="r">0.81 s</td><td class="r">163 MB</td></tr>
+            <tr><td>50</td><td class="r">15.36 s</td><td class="r">2.79 s</td><td class="r">2.80 s</td><td class="r">1.30 s</td><td class="r">190 MB</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </figure>
+    <p>依存クレートを含むフルコールドビルドは、0リソースで36秒、50リソースで50秒でした。この差の14秒がアプリ自身のコードの分です。依存クレートは <code>~/.cargo/build/laravel-rust</code> の共有キャッシュに残るため、2つ目以降のアプリやワークツリーでは依存クレートのビルドを省けます。</p>
+  </section>
+
+  <section>
+    <h2>テスト: ビルドに一番効くのはファイルの置き方</h2>
+    <p>Cargo は <code>tests/</code> 直下のファイルを1つずつ別バイナリにします。リソースごとに <code>tests/posts.rs</code> のように置くと、50リソースでは52個のバイナリを毎回リンクし直すことになり、編集後のテストビルドに62秒かかりました。同じテストを <code>tests/resources/main.rs</code> から <code>mod</code> で読み込む1バイナリ構成にすると、5秒まで縮みました。実行時間も14秒から1.9秒に下がり、PHP の4.0秒より速くなります。</p>
+    <figure>
+      <figcaption>
+        <span class="title">編集後のテストビルド（cargo test --no-run、中央値3回）</span>
+        <span class="sub">リソースごとにテストファイルを分けた場合。50リソースの緑の点は1バイナリ構成の値。</span>
+      </figcaption>
+      <div class="legend"><span><i style="background:var(--rust)"></i>ファイルごと（Rust）</span><span><i style="background:var(--rust-single)"></i>1バイナリ（Rust、50のみ）</span></div>
+      <div class="chart" id="c-testbuild"></div>
+    </figure>
+    <figure>
+      <figcaption>
+        <span class="title">テスト実行時間（ビルド済み、2回目の実行）</span>
+        <span class="sub">どちらも同じ Postgres を使い、1リソースあたり5件。Rust は refresh_database、PHP は RefreshDatabase。</span>
+      </figcaption>
+      <div class="legend"><span><i style="background:var(--rust)"></i>Rust ファイルごと</span><span><i style="background:var(--php)"></i>PHP</span><span><i style="background:var(--rust-single)"></i>Rust 1バイナリ（50のみ）</span></div>
+      <div class="chart" id="c-testrun"></div>
+      <details><summary>数値を表で見る</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>リソース数</th><th class="r">テスト件数</th><th class="r">Rust ファイルごと</th><th class="r">（ビルド直後の初回）</th><th class="r">Rust 1バイナリ</th><th class="r">PHP</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td class="r">2</td><td class="r">0.38 s</td><td class="r">3.60 s</td><td class="r">–</td><td class="r">0.16 s</td></tr>
+            <tr><td>10</td><td class="r">52</td><td class="r">2.35 s</td><td class="r">18.2 s</td><td class="r">–</td><td class="r">0.92 s</td></tr>
+            <tr><td>25</td><td class="r">127</td><td class="r">6.05 s</td><td class="r">47.0 s</td><td class="r">–</td><td class="r">1.91 s</td></tr>
+            <tr><td>50</td><td class="r">252</td><td class="r">13.9 s</td><td class="r">105 s</td><td class="r">1.92 s（初回 8.1 s）</td><td class="r">3.97 s</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </figure>
+  </section>
+
+  <section>
+    <h2>書き味とコード量</h2>
+    <p>1リソースあたり、Rust は4ファイル133行、PHP は6ファイル170行でした（空行を除く。React ページは両方同じものなので除外）。Rust はモデルとファクトリが1ファイル、入力の型とハンドラが1ファイルにまとまり、マイグレーションに <code>down</code> がない分も短くなります。ルート登録と <code>mod</code> 宣言は、Rust が4行、PHP が2行です。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>役割</th><th>Rust</th><th class="r">行</th><th>PHP</th><th class="r">行</th></tr></thead>
+      <tbody>
+        <tr><td>モデル＋ファクトリ</td><td><code>src/models/post.rs</code></td><td class="r">25</td><td><code>Post.php</code> ＋ <code>PostFactory.php</code></td><td class="r">35</td></tr>
+        <tr><td>マイグレーション</td><td><code>create_posts_table.rs</code>（前進のみ）</td><td class="r">12</td><td><code>create_posts_table.php</code>（up/down）</td><td class="r">21</td></tr>
+        <tr><td>ハンドラ＋入力検証</td><td><code>handlers/posts.rs</code></td><td class="r">40</td><td><code>PostController.php</code> ＋ <code>PostRequest.php</code></td><td class="r">63</td></tr>
+        <tr><td>テスト5件</td><td><code>tests/posts.rs</code></td><td class="r">56</td><td><code>PostTest.php</code></td><td class="r">51</td></tr>
+      </tbody>
+    </table></div>
+    <div class="compare">
+      <div>
+        <span class="tag"><i style="background:var(--rust)"></i>Rust · handlers/posts.rs（抜粋）</span>
+<pre>#[laravel::input(fills = Post)]
+#[validate(authenticated)]
+pub struct PostForm {
+    #[validate(required, max_length(255))]
+    pub title: String,
+    #[validate(required)]
+    pub body: String,
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated&lt;User&gt;,
+    Valid(input): Valid&lt;PostForm&gt;,
+) -&gt; laravel::Result&lt;Redirect&gt; {
+    let post = create!(Post { user: &amp;user, ..input }).await?;
+
+    Ok(redirect!(show, &amp;post))
+}</pre>
+      </div>
+      <div>
+        <span class="tag"><i style="background:var(--php)"></i>PHP · PostRequest.php ＋ PostController.php（抜粋）</span>
+<pre>public function authorize(): bool
+{
+    return $this-&gt;user() !== null;
+}
+
+public function rules(): array
+{
+    return [
+        'title' =&gt; ['required', 'string', 'max:255'],
+        'body' =&gt; ['required', 'string'],
+    ];
+}
+
+public function store(PostRequest $request): RedirectResponse
+{
+    $post = Post::create([
+        ...$request-&gt;validated(),
+        'user_id' =&gt; $request-&gt;user()-&gt;id,
+    ]);
+
+    return redirect()-&gt;route('posts.show', $post);
+}</pre>
+      </div>
+    </div>
+    <p>考え方はほぼそのまま移せます。違いが出るのは、間違いに気づくタイミングです。Rust では、未定義のカラム名、ファクトリに足りない必須カラム、<code>#[validate(authenticated)]</code> の書き忘れがコンパイルエラーになります。実際、今回書いたときも、古い <code>Post::latest()</code> の呼び方とテストヘルパーの置き場所の間違いは、テストを走らせる前にコンパイラが止めてくれました。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>PHP 版</th><th>Laravel for Rust</th></tr></thead>
+      <tbody>
+        <tr><td><code>php artisan route:list</code></td><td><code>laravel route:list</code> / <code>cargo run -- route:list</code></td></tr>
+        <tr><td><code>Route::resource('posts', PostController::class)</code></td><td><code>resource!(posts)</code>（モジュールの関数名でアクションを判定）</td></tr>
+        <tr><td>FormRequest の <code>rules()</code> と <code>authorize()</code></td><td><code>#[laravel::input]</code> 構造体と <code>#[validate(...)]</code></td></tr>
+        <tr><td><code>$fillable</code> / <code>#[Fillable]</code></td><td><code>fills = Post</code>（入力構造体のフィールドだけが代入される）</td></tr>
+        <tr><td>Eloquent モデルと別ファイルのファクトリ</td><td><code>#[model]</code> 構造体と、同じファイル内の <code>#[factory]</code></td></tr>
+        <tr><td><code>up()</code> / <code>down()</code> マイグレーション</td><td><code>migrate()</code> のみ（前進のみ、バイナリに組み込み）</td></tr>
+        <tr><td><code>$this-&gt;actingAs($user)-&gt;post(...)</code></td><td><code>app.post(...).acting_as(&amp;user)</code></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>このプロジェクトで効きそうなこと</h2>
+    <ul class="points">
+      <li><strong>フィーチャーテストは1バイナリにまとめる。</strong> 50リソースで、テストビルド62秒→5秒、実行14秒→1.9秒になりました。リソースが10個を超えたあたりから差が目立ちます。</li>
+      <li><strong>編集中の確認は <code>cargo check</code>（rust-analyzer）で。</strong> 50リソースでも1.3秒です。サーバーの再起動は <code>laravel dev</code> に任せます。</li>
+      <li><strong>macOS の初回実行の遅さは、再ビルドのたびに1〜2秒かかる。</strong> システム設定の「プライバシーとセキュリティ」→「デベロッパツール」にターミナルを追加すると、この検査を省けることがあります（今回は未検証）。</li>
+      <li><strong>PHP の速さは「ビルドがないこと」から来ている。</strong> その代わり、型の間違いは実行するまでわかりません。PHPStan などの静的解析を入れると、その時間がかかるようになります。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>計測条件</h2>
+    <div class="table-wrap"><table>
+      <tbody>
+        <tr><th>マシン</th><td>Apple M4（10コア）、macOS、メモリ 24 GB</td></tr>
+        <tr><th>Rust</th><td>rustc 1.99.1、laravel-rust 0.1.4、dev プロファイル（<code>debug = "line-tables-only"</code>）、sccache 無効、専用の build-dir</td></tr>
+        <tr><th>PHP</th><td>PHP 8.4（Docker、opcache 有効・<code>revalidate_freq=0</code>）、Laravel 13.45、inertia-laravel 3.8、<code>php artisan serve</code></td></tr>
+        <tr><th>DB</th><td>Postgres 17（Docker）。両方のテストが同じサーバーを使用</td></tr>
+        <tr><th>リソース</th><td>Post の雛形から名詞を変えて複製。index/create/store/show/edit/update/destroy、タイトル必須・255文字以内、ログイン必須の作成と更新。権限ポリシーは両方とも省略</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">PHP は Docker（Linux VM）上、Rust は macOS 上で直接動かしています。CPU 性能はほぼ同じですが、ファイル I/O と初回実行の検査には差があります。ソースと生データは <code>bench/</code> にあり、<code>bench/README.md</code> の手順で再計測できます。</p>
+  </section>
+</main>
+
+<script>
+const X = [0, 10, 25, 50];
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function lineChart(id, { series, yMax, yStep, unit, fmt, extra = [] }) {
+  const el = document.getElementById(id);
+  const W = 640, H = 260, m = { t: 14, r: 96, b: 34, l: 44 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const xs = (x) => m.l + (x / 50) * iw;
+  const ys = (y) => m.t + ih - (y / yMax) * ih;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${el.dataset.label || ''}">`;
+  for (let y = 0; y <= yMax + 1e-9; y += yStep) {
+    s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${ys(y)}" y2="${ys(y)}" stroke="var(--grid)" stroke-width="1"/>`;
+    s += `<text x="${m.l - 8}" y="${ys(y) + 4}" text-anchor="end">${+y.toFixed(2)}${unit}</text>`;
+  }
+  X.forEach((x) => { s += `<text x="${xs(x)}" y="${H - 12}" text-anchor="middle">${x}</text>`; });
+  s += `<text x="${m.l + iw}" y="${H}" text-anchor="end">リソース数</text>`;
+  series.forEach((ser) => {
+    const pts = ser.values.map((v, i) => [ser.x ? ser.x[i] : X[i], v]).filter((p) => p[1] != null);
+    if (pts.length > 1) {
+      s += `<path class="series" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${xs(p[0])},${ys(p[1])}`).join('')}" fill="none" stroke="var(${ser.color})" stroke-width="2" stroke-linejoin="round" ${ser.dash ? 'stroke-dasharray="4 4"' : ''}/>`;
+    }
+    pts.forEach((p) => { s += `<circle cx="${xs(p[0])}" cy="${ys(p[1])}" r="4" fill="var(${ser.color})" stroke="var(--surface)" stroke-width="2"/>`; });
+    const last = pts[pts.length - 1];
+    s += `<text class="lbl" x="${xs(last[0]) + 9}" y="${ys(last[1]) + 4 + (ser.dy || 0)}">${ser.name} ${fmt(last[1])}</text>`;
+  });
+  s += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3" visibility="hidden"/>`;
+  X.forEach((x) => { s += `<rect class="hit" data-x="${x}" x="${xs(x) - iw / 8}" y="${m.t}" width="${iw / 4}" height="${ih}" fill="transparent"/>`; });
+  s += `</svg>`;
+  el.innerHTML = s;
+  const tip = document.createElement('div');
+  tip.className = 'tip'; tip.hidden = true; el.appendChild(tip);
+  const svg = el.querySelector('svg'), xh = el.querySelector('.xh');
+  el.querySelectorAll('.hit').forEach((r) => {
+    r.addEventListener('pointerenter', () => {
+      const x = +r.dataset.x;
+      xh.setAttribute('x1', xs(x)); xh.setAttribute('x2', xs(x)); xh.setAttribute('visibility', 'visible');
+      const rows = series.map((ser) => {
+        const i = (ser.x || X).indexOf(x);
+        return i < 0 || ser.values[i] == null ? '' : `<div><span class="sw" style="background:var(${ser.color})"></span>${ser.name} <b>${fmt(ser.values[i])}</b></div>`;
+      }).join('');
+      tip.innerHTML = `<div>${x} リソース</div>${rows}`;
+      const box = svg.getBoundingClientRect(), scale = box.width / W;
+      tip.style.left = `${Math.min(Math.max(xs(x) * scale, 90), box.width - 90)}px`;
+      tip.style.top = `${m.t * scale + 8}px`;
+      tip.hidden = false;
+    });
+    r.addEventListener('pointerleave', () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); });
+  });
+}
+
+const sec = (v) => (v < 0.1 ? `${(v * 1000).toFixed(0)}ms` : `${v < 10 ? v.toFixed(1) : v.toFixed(0)}s`);
+
+lineChart('c-loop', {
+  yMax: 6, yStep: 1, unit: 's', fmt: sec,
+  series: [
+    { name: 'Rust', color: '--rust', values: [2.50, 3.09, 4.04, 5.45] },
+    { name: 'PHP', color: '--php', values: [0.0097, 0.0088, 0.0109, 0.0112] },
+  ],
+});
+lineChart('c-build', {
+  yMax: 16, yStep: 4, unit: 's', fmt: sec,
+  series: [
+    { name: 'フレッシュ', color: '--s4', values: [1.69, 4.10, 8.07, 15.36] },
+    { name: 'build', color: '--rust', values: [1.15, 1.46, 2.02, 2.79], dy: -6 },
+    { name: 'check', color: '--rust-single', values: [0.41, 0.56, 0.81, 1.30], dy: 8 },
+  ],
+});
+lineChart('c-testbuild', {
+  yMax: 70, yStep: 10, unit: 's', fmt: sec,
+  series: [
+    { name: 'ファイルごと', color: '--rust', values: [2.04, 7.67, 15.62, 61.95] },
+    { name: '1バイナリ', color: '--rust-single', values: [5.03], x: [50] },
+  ],
+});
+lineChart('c-testrun', {
+  yMax: 15, yStep: 3, unit: 's', fmt: sec,
+  series: [
+    { name: 'Rust', color: '--rust', values: [0.38, 2.35, 6.05, 13.91] },
+    { name: 'PHP', color: '--php', values: [0.16, 0.92, 1.91, 3.97], dy: -4 },
+    { name: '1バイナリ', color: '--rust-single', values: [1.92], x: [50], dy: 10 },
+  ],
+});
+</script>

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Prepares everything the benchmarks need: Postgres, the PHP image and base app, and rust-app/.env.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+docker start bench-pg 2>/dev/null || docker run -d --name bench-pg -p 5432:5432 \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=laravel postgres:17
+until docker exec bench-pg pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
+for db in laravel_php laravel_php_test; do
+  docker exec bench-pg psql -U postgres -tAc "select 1 from pg_database where datname = '$db'" | grep -q 1 \
+    || docker exec bench-pg createdb -U postgres "$db"
+done
+
+docker build -t bench-php php-image
+docker volume create bench-php-app >/dev/null
+docker run --rm -v bench-php-app:/app -w /app bench-php sh -c '
+  test -d base && exit 0
+  composer create-project --no-interaction --prefer-dist laravel/laravel base
+  cd base
+  composer require --no-interaction laravel/framework:13.45.0 inertiajs/inertia-laravel:3.8.0
+  php artisan inertia:middleware
+'
+
+if [ ! -f rust-app/.env ]; then
+  cp rust-app/.env.example rust-app/.env
+  (cd rust-app && cargo run --quiet -- key:generate)
+fi

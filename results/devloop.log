@@ -1,0 +1,8 @@
+[rust 0] startup median 0.023s, GET / median 2.0ms
+[rust 10] startup median 0.084s, GET / median 3.4ms
+[rust 25] startup median 0.081s, GET / median 2.6ms
+[rust 50] startup median 0.087s, GET / median 1.6ms
+[php 0] GET / median 7.2ms, edit->GET median 9.7ms, route:list 0.06s, test 0.16s (2 tests)
+[php 10] GET / median 6.5ms, edit->GET median 8.8ms, route:list 0.06s, test 0.92s (52 tests)
+[php 25] GET / median 6.8ms, edit->GET median 10.9ms, route:list 0.06s, test 1.91s (127 tests)
+[php 50] GET / median 8.0ms, edit->GET median 11.1ms, route:list 0.08s, test 3.97s (252 tests)
