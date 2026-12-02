@@ -4,7 +4,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: single reading column (~46rem) with full-width figure blocks; summary first, then dev loop, build, tests, code, mapping, method. */
+/* Layout: single reading column (~48rem) with full-width figure blocks; summary first, then generated resources, crates, complex workload, Taskboard, CI, code, takeaways, method. */
 :root {
   --bg: #f6f7f9;
   --surface: #ffffff;
@@ -49,12 +49,17 @@ h1 { font-size: 1.9rem; }
 h2 { font-size: 1.3rem; }
 h3 { font-size: 1rem; }
 p { margin: 0; max-width: 42rem; }
+a { color: var(--php); }
+a:focus-visible { outline: 2px solid var(--php); outline-offset: 2px; border-radius: 3px; }
 section { display: flex; flex-direction: column; gap: 1rem; }
 .eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .lede { color: var(--fg-2); }
 code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
 :not(pre) > code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
-.num { font-variant-numeric: tabular-nums; }
+
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.85rem; }
+nav.toc a { color: var(--fg-2); text-decoration: none; border-bottom: 1px solid var(--line); }
+nav.toc a:hover { color: var(--fg); border-color: var(--fg-2); }
 
 .findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .finding { background: var(--surface); padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
@@ -69,11 +74,13 @@ figcaption .sub { font-size: 0.82rem; color: var(--muted); }
 .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.82rem; color: var(--fg-2); }
 .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend i.box { width: 10px; height: 10px; border-radius: 2px; }
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .chart text { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
 .chart .lbl { fill: var(--fg-2); font-size: 11.5px; }
-.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: 0.78rem; line-height: 1.5; padding: 0.45rem 0.6rem; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px; font-variant-numeric: tabular-nums; }
+.chart .cat { font-family: var(--font-body); fill: var(--fg-2); font-size: 12px; }
+.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: 0.78rem; line-height: 1.5; padding: 0.45rem 0.6rem; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px; font-variant-numeric: tabular-nums; z-index: 2; }
 .tip b { font-family: var(--font-mono); font-weight: 500; }
 .tip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 0.35rem; }
 details { font-size: 0.85rem; }
@@ -84,7 +91,8 @@ summary:focus-visible { outline: 2px solid var(--php); outline-offset: 2px; bord
 table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
 th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-weight: 500; color: var(--muted); font-size: 0.78rem; }
-td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); white-space: nowrap; }
+tr.total td { font-weight: 700; }
 
 .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; }
 .compare > div { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
@@ -98,37 +106,48 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
 </style>
 
 <main>
-  <header style="display:flex;flex-direction:column;gap:0.6rem">
+  <header style="display:flex;flex-direction:column;gap:0.8rem">
     <span class="eyebrow">laravel-rust 0.1.4 × Laravel 13.45 · Apple M4</span>
     <h1>Laravel Rust vs PHP ベンチマーク</h1>
-    <p class="lede">同じ Post の CRUD リソース（モデル、マイグレーション、ファクトリ、7アクション、バリデーション、Inertia ページ、テスト5件）を0・10・25・50個に増やし、書き味とコード量、ビルド時間、開発ループの速さを測りました。どの規模でも、両方の実装で全テスト（最大252件）が通っています。</p>
+    <p class="lede">Laravel for Rust と Laravel（PHP）で同じアプリを書き、開発体験を比べました。比べたのはビルド時間、編集してから画面が返るまでの時間、テスト、CI、コード量で、本番の実行性能は測っていません。題材は3つです。生成した CRUD リソース（0〜100個）、ドメインロジックや非同期処理を足した複雑版（最大100個、単体テスト2000件）、両方で1万行を超える実アプリ「Taskboard」です。</p>
+    <nav class="toc" aria-label="目次">
+      <a href="#loop">開発ループ</a><a href="#build">ビルド時間</a><a href="#tests">テスト</a><a href="#crates">クレート分割</a><a href="#complex">複雑版</a><a href="#taskboard">Taskboard</a><a href="#ci">CI</a><a href="#code">コード量</a><a href="#takeaways">わかったこと</a><a href="#method">計測条件</a>
+    </nav>
   </header>
 
   <section>
-    <span class="eyebrow">要点（50リソース時）</span>
+    <span class="eyebrow">要点</span>
     <div class="findings">
       <div class="finding">
-        <span class="big">5.5<small> 秒</small> / 0.011<small> 秒</small></span>
-        <p>編集からレスポンスまで（Rust / PHP）。Rust はビルドとサーバー再起動、PHP はリロードだけ。</p>
-      </div>
-      <div class="finding">
-        <span class="big">2.8<small> 秒</small></span>
-        <p>Rust で1ファイル編集後の <code>cargo build</code>。0リソースの1.2秒から緩やかに増える程度。</p>
+        <span class="big">8.0<small> 秒</small> / 0.012<small> 秒</small></span>
+        <p>100リソースで、編集から最初のレスポンスまで（Rust / PHP）。Rust は再ビルドと再起動、PHP は次のリクエストで反映。</p>
       </div>
       <div class="finding">
         <span class="big">62<small> 秒</small> → 5<small> 秒</small></span>
-        <p>編集後のテストビルド。リソースごとのテストファイル（52バイナリ）を、1バイナリにまとめた場合。</p>
+        <p>50リソースの編集後テストビルド。リソースごとのテストファイル（52バイナリ）を1バイナリにまとめた場合。</p>
       </div>
       <div class="finding">
-        <span class="big">133<small> 行</small> / 170<small> 行</small></span>
-        <p>1リソースあたりのバックエンドコード（Rust 4ファイル / PHP 6ファイル）。</p>
+        <span class="big">139<small> 秒</small> / 5<small> 秒</small></span>
+        <p>Taskboard（Rust 1万行）のフレッシュビルドと、1行編集後のビルド。大半は型チェックと借用チェック。</p>
+      </div>
+      <div class="finding">
+        <span class="big">2.9<small> 秒</small> / 14.9<small> 秒</small></span>
+        <p>Taskboard のフィーチャーテスト実行（Rust 430件 / PHP 500件）。Rust は並列、PHP は直列。</p>
+      </div>
+      <div class="finding">
+        <span class="big">4〜12<small> 分</small> / &lt;1<small> 分</small></span>
+        <p>GitHub Actions で4ジョブを並列実行したときの CI 全体（Rust / PHP）。Rust はコンパイルが律速。</p>
+      </div>
+      <div class="finding">
+        <span class="big">10,680 / 11,607<small> 行</small></span>
+        <p>Taskboard のアプリ本体（Rust / PHP、テストを除く）。ファイル数は 183 / 305。</p>
       </div>
     </div>
   </section>
 
-  <section>
+  <section id="loop">
     <h2>開発ループ: 編集してから画面が返るまで</h2>
-    <p>PHP は保存すれば次のリクエストに反映されるので、リソースが増えても10ミリ秒前後のままです。Rust は再ビルドとサーバー再起動が挟まり、0リソースで2.5秒、50リソースで5.5秒かかりました。</p>
+    <p>PHP は保存すれば次のリクエストに反映されるので、リソースが増えても10ミリ秒前後のままです。Rust は再ビルドとサーバー再起動が挟まり、0リソースで2.5秒、100リソースで8.0秒かかりました。</p>
     <figure>
       <figcaption>
         <span class="title">編集 → 最初のレスポンス（中央値、5回）</span>
@@ -140,84 +159,203 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
         <div class="table-wrap"><table>
           <thead><tr><th>リソース数</th><th class="r">Rust 合計</th><th class="r">うちビルド</th><th class="r">うち起動〜初回応答</th><th class="r">PHP</th></tr></thead>
           <tbody>
-            <tr><td>0</td><td class="r">2.50 s</td><td class="r">1.21 s</td><td class="r">1.29 s</td><td class="r">0.010 s</td></tr>
-            <tr><td>10</td><td class="r">3.09 s</td><td class="r">1.63 s</td><td class="r">1.45 s</td><td class="r">0.009 s</td></tr>
-            <tr><td>25</td><td class="r">4.04 s</td><td class="r">2.35 s</td><td class="r">1.68 s</td><td class="r">0.011 s</td></tr>
-            <tr><td>50</td><td class="r">5.45 s</td><td class="r">3.61 s</td><td class="r">1.85 s</td><td class="r">0.011 s</td></tr>
+            <tr><td>0</td><td class="r">2.49 s</td><td class="r">1.18 s</td><td class="r">1.29 s</td><td class="r">0.009 s</td></tr>
+            <tr><td>10</td><td class="r">3.11 s</td><td class="r">1.54 s</td><td class="r">1.48 s</td><td class="r">0.009 s</td></tr>
+            <tr><td>25</td><td class="r">3.74 s</td><td class="r">2.07 s</td><td class="r">1.67 s</td><td class="r">0.010 s</td></tr>
+            <tr><td>50</td><td class="r">5.10 s</td><td class="r">3.12 s</td><td class="r">1.96 s</td><td class="r">0.011 s</td></tr>
+            <tr><td>100</td><td class="r">8.01 s</td><td class="r">5.56 s</td><td class="r">2.46 s</td><td class="r">0.012 s</td></tr>
           </tbody>
         </table></div>
       </details>
     </figure>
-    <p>Rust の「起動〜初回応答」が1.3〜1.9秒あるのは、ビルドし直したばかりのバイナリだからです。一度実行したバイナリなら起動は0.02〜0.09秒でした。新しい実行ファイルを macOS が初回実行時に検査しているためと考えられます（<code>route:list</code> も初回1.3〜2.0秒、2回目以降0.02〜0.15秒）。</p>
+    <p>Rust の「起動〜初回応答」が1.3〜2.5秒あるのは、ビルドし直したばかりのバイナリだからです。一度実行したバイナリなら、起動は0.02〜0.09秒でした。新しい実行ファイルを macOS が初回実行時に検査しているためと考えられます。</p>
   </section>
 
-  <section>
+  <section id="build">
     <h2>Rust のビルド時間とリソース数</h2>
-    <p>依存クレートはビルド済みとして、アプリ自身のコードだけを測りました。普段の編集で効く <code>cargo build</code> と <code>cargo check</code> は緩やかにしか伸びません。一方で、アプリのクレートをゼロからビルドする時間はリソース数にほぼ比例し、50個で15秒でした。</p>
+    <p>依存クレートはビルド済みとして、アプリ自身のコードだけを測りました。普段の編集で効く <code>cargo build</code> と <code>cargo check</code> は緩やかにしか伸びません。アプリのクレートをゼロからビルドする時間はリソース数にほぼ比例し、100個で32秒でした。</p>
     <figure>
       <figcaption>
         <span class="title">アプリのビルド時間（中央値）</span>
-        <span class="sub">フレッシュビルドは <code>cargo clean -p</code> 後（3回）、編集後のビルドとチェックは welcome ハンドラを1行変えたあと（5回）。sccache なし。</span>
+        <span class="sub">フレッシュビルドは <code>cargo clean -p</code> のあと（3回）、編集後のビルドとチェックはハンドラを1行変えたあと（5回）。sccache なし。</span>
       </figcaption>
       <div class="legend"><span><i style="background:var(--s4)"></i>フレッシュビルド</span><span><i style="background:var(--rust)"></i>編集後 cargo build</span><span><i style="background:var(--rust-single)"></i>編集後 cargo check</span></div>
       <div class="chart" id="c-build"></div>
       <details><summary>数値を表で見る</summary>
         <div class="table-wrap"><table>
-          <thead><tr><th>リソース数</th><th class="r">フレッシュ</th><th class="r">編集後 build（ハンドラ）</th><th class="r">編集後 build（モデル）</th><th class="r">編集後 check</th><th class="r">バイナリサイズ</th></tr></thead>
+          <thead><tr><th>リソース数</th><th class="r">フレッシュ</th><th class="r">編集後 build（ハンドラ）</th><th class="r">編集後 build（モデル）</th><th class="r">編集後 check</th><th class="r">バイナリ</th></tr></thead>
           <tbody>
-            <tr><td>0</td><td class="r">1.69 s</td><td class="r">1.15 s</td><td class="r">1.16 s</td><td class="r">0.41 s</td><td class="r">131 MB</td></tr>
-            <tr><td>10</td><td class="r">4.10 s</td><td class="r">1.46 s</td><td class="r">1.45 s</td><td class="r">0.56 s</td><td class="r">146 MB</td></tr>
-            <tr><td>25</td><td class="r">8.07 s</td><td class="r">2.02 s</td><td class="r">2.11 s</td><td class="r">0.81 s</td><td class="r">163 MB</td></tr>
-            <tr><td>50</td><td class="r">15.36 s</td><td class="r">2.79 s</td><td class="r">2.80 s</td><td class="r">1.30 s</td><td class="r">190 MB</td></tr>
+            <tr><td>0</td><td class="r">1.83 s</td><td class="r">1.19 s</td><td class="r">1.35 s</td><td class="r">0.44 s</td><td class="r">131 MB</td></tr>
+            <tr><td>10</td><td class="r">4.48 s</td><td class="r">1.56 s</td><td class="r">1.54 s</td><td class="r">0.62 s</td><td class="r">146 MB</td></tr>
+            <tr><td>25</td><td class="r">9.36 s</td><td class="r">2.18 s</td><td class="r">2.16 s</td><td class="r">0.85 s</td><td class="r">163 MB</td></tr>
+            <tr><td>50</td><td class="r">17.87 s</td><td class="r">3.87 s</td><td class="r">3.35 s</td><td class="r">1.25 s</td><td class="r">190 MB</td></tr>
+            <tr><td>100</td><td class="r">32.09 s</td><td class="r">5.59 s</td><td class="r">5.02 s</td><td class="r">2.03 s</td><td class="r">246 MB</td></tr>
           </tbody>
         </table></div>
       </details>
     </figure>
-    <p>依存クレートを含むフルコールドビルドは、0リソースで36秒、50リソースで50秒でした。この差の14秒がアプリ自身のコードの分です。依存クレートは <code>~/.cargo/build/laravel-rust</code> の共有キャッシュに残るため、2つ目以降のアプリやワークツリーでは依存クレートのビルドを省けます。</p>
+    <p>依存クレートを含むフルコールドビルドは、0リソースで42秒、100リソースで70秒でした。同じ条件で測り直すと15〜25%ほどばらつきます。50リソースを測り直したときは、フレッシュ15.4秒、編集後の build 3.1秒でした。</p>
   </section>
 
-  <section>
+  <section id="tests">
     <h2>テスト: ビルドに一番効くのはファイルの置き方</h2>
-    <p>Cargo は <code>tests/</code> 直下のファイルを1つずつ別バイナリにします。リソースごとに <code>tests/posts.rs</code> のように置くと、50リソースでは52個のバイナリを毎回リンクし直すことになり、編集後のテストビルドに62秒かかりました。同じテストを <code>tests/resources/main.rs</code> から <code>mod</code> で読み込む1バイナリ構成にすると、5秒まで縮みました。実行時間も14秒から1.9秒に下がり、PHP の4.0秒より速くなります。</p>
+    <p>Cargo は <code>tests/</code> 直下のファイルを1つずつ別のバイナリにします。リソースごとに <code>tests/posts.rs</code> のように置くと、50リソースでは52個のバイナリを毎回リンクし直すことになり、編集後のテストビルドに62秒かかりました。同じテストを <code>tests/resources/main.rs</code> から <code>mod</code> で読み込む1バイナリ構成にすると、100リソースでも11秒で済みます。以降の計測はすべて1バイナリ構成です。</p>
     <figure>
       <figcaption>
         <span class="title">編集後のテストビルド（cargo test --no-run、中央値3回）</span>
-        <span class="sub">リソースごとにテストファイルを分けた場合。50リソースの緑の点は1バイナリ構成の値。</span>
+        <span class="sub">ファイルごとの構成は0〜50リソースまで測りました。</span>
       </figcaption>
-      <div class="legend"><span><i style="background:var(--rust)"></i>ファイルごと（Rust）</span><span><i style="background:var(--rust-single)"></i>1バイナリ（Rust、50のみ）</span></div>
+      <div class="legend"><span><i style="background:var(--rust)"></i>ファイルごと</span><span><i style="background:var(--rust-single)"></i>1バイナリ</span></div>
       <div class="chart" id="c-testbuild"></div>
     </figure>
     <figure>
       <figcaption>
         <span class="title">テスト実行時間（ビルド済み、2回目の実行）</span>
-        <span class="sub">どちらも同じ Postgres を使い、1リソースあたり5件。Rust は refresh_database、PHP は RefreshDatabase。</span>
+        <span class="sub">どちらも同じ Postgres を使い、1リソースあたり5件。Rust はテストを並列に、<code>php artisan test</code> は直列に実行します（どちらも既定）。</span>
       </figcaption>
-      <div class="legend"><span><i style="background:var(--rust)"></i>Rust ファイルごと</span><span><i style="background:var(--php)"></i>PHP</span><span><i style="background:var(--rust-single)"></i>Rust 1バイナリ（50のみ）</span></div>
+      <div class="legend"><span><i style="background:var(--rust-single)"></i>Rust 1バイナリ</span><span><i style="background:var(--rust)"></i>Rust ファイルごと</span><span><i style="background:var(--php)"></i>PHP</span></div>
       <div class="chart" id="c-testrun"></div>
       <details><summary>数値を表で見る</summary>
         <div class="table-wrap"><table>
-          <thead><tr><th>リソース数</th><th class="r">テスト件数</th><th class="r">Rust ファイルごと</th><th class="r">（ビルド直後の初回）</th><th class="r">Rust 1バイナリ</th><th class="r">PHP</th></tr></thead>
+          <thead><tr><th>リソース数</th><th class="r">テスト件数</th><th class="r">Rust 1バイナリ</th><th class="r">Rust ファイルごと</th><th class="r">PHP</th></tr></thead>
           <tbody>
-            <tr><td>0</td><td class="r">2</td><td class="r">0.38 s</td><td class="r">3.60 s</td><td class="r">–</td><td class="r">0.16 s</td></tr>
-            <tr><td>10</td><td class="r">52</td><td class="r">2.35 s</td><td class="r">18.2 s</td><td class="r">–</td><td class="r">0.92 s</td></tr>
-            <tr><td>25</td><td class="r">127</td><td class="r">6.05 s</td><td class="r">47.0 s</td><td class="r">–</td><td class="r">1.91 s</td></tr>
-            <tr><td>50</td><td class="r">252</td><td class="r">13.9 s</td><td class="r">105 s</td><td class="r">1.92 s（初回 8.1 s）</td><td class="r">3.97 s</td></tr>
+            <tr><td>0</td><td class="r">2</td><td class="r">0.39 s</td><td class="r">0.38 s</td><td class="r">0.15 s</td></tr>
+            <tr><td>10</td><td class="r">52</td><td class="r">0.77 s</td><td class="r">2.35 s</td><td class="r">0.87 s</td></tr>
+            <tr><td>25</td><td class="r">127</td><td class="r">1.82 s</td><td class="r">6.05 s</td><td class="r">1.90 s</td></tr>
+            <tr><td>50</td><td class="r">252</td><td class="r">2.00 s</td><td class="r">13.9 s</td><td class="r">3.85 s</td></tr>
+            <tr><td>100</td><td class="r">502</td><td class="r">4.11 s</td><td class="r">–</td><td class="r">9.14 s</td></tr>
           </tbody>
         </table></div>
       </details>
     </figure>
   </section>
 
-  <section>
+  <section id="crates">
+    <h2>クレート分割: 並列にコンパイルできると速くなる</h2>
+    <p>100リソースを Cargo ワークスペースの複数クレートに等分しました。<code>User</code> を共通クレートに移し、各ドメインクレートはサービスプロバイダでルートとマイグレーションを登録します。リソース同士は <code>User</code> 以外に依存しないので、並列化が最も効きやすい条件です。</p>
+    <figure>
+      <figcaption>
+        <span class="title">100リソースをK個のクレートに分けたときのビルド時間</span>
+        <span class="sub">末端は1つのドメインクレート、共通は全クレートが依存する <code>User</code> のクレートを1行変えたあと。</span>
+      </figcaption>
+      <div class="legend"><span><i style="background:var(--s4)"></i>フレッシュビルド</span><span><i style="background:var(--rust-single)"></i>末端クレート編集後</span><span><i style="background:var(--rust)"></i>共通クレート編集後</span></div>
+      <div class="chart" id="c-crates"></div>
+      <details><summary>数値を表で見る</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>クレート数</th><th class="r">フレッシュ</th><th class="r">末端編集後 build</th><th class="r">共通編集後 build</th><th class="r">本体編集後 build</th><th class="r">末端編集後 check</th><th class="r">末端編集後テストビルド</th></tr></thead>
+          <tbody>
+            <tr><td>1（分割なし）</td><td class="r">28.80 s</td><td class="r">4.79 s</td><td class="r">4.79 s</td><td class="r">5.14 s</td><td class="r">2.04 s</td><td class="r">14.90 s</td></tr>
+            <tr><td>2</td><td class="r">17.38 s</td><td class="r">3.40 s</td><td class="r">4.02 s</td><td class="r">1.45 s</td><td class="r">1.59 s</td><td class="r">9.45 s</td></tr>
+            <tr><td>5</td><td class="r">12.51 s</td><td class="r">2.36 s</td><td class="r">3.40 s</td><td class="r">1.45 s</td><td class="r">0.93 s</td><td class="r">7.30 s</td></tr>
+            <tr><td>10</td><td class="r">12.19 s</td><td class="r">2.08 s</td><td class="r">3.80 s</td><td class="r">1.51 s</td><td class="r">0.73 s</td><td class="r">5.95 s</td></tr>
+            <tr><td>20</td><td class="r">13.85 s</td><td class="r">1.95 s</td><td class="r">5.10 s</td><td class="r">1.58 s</td><td class="r">0.66 s</td><td class="r">8.19 s</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </figure>
+    <p>フレッシュビルドは5〜10クレートで半分以下になりました。末端のクレートを編集したときは、再コンパイルがそのクレートとアプリ本体だけで済むので、分けるほど速くなります。共通クレートを編集すると全クレートが再コンパイルされるので、20クレートではクレートごとの固定コストが上回り、分割なしより遅くなりました。</p>
+  </section>
+
+  <section id="complex">
+    <h2>複雑版: ドメインロジックと非同期処理を足す</h2>
+    <p>基本の CRUD に、1リソースあたり次のものを足しました。状態遷移と権限判定と10進数の金額計算からなるドメインロジック、単体テスト20件、ポリシー、イベント、リスナー、メール、キュージョブ、型付きの外部 API クライアントです。100リソースでは単体テストが2000件、フィーチャーテストが500件になります。</p>
+    <figure>
+      <figcaption>
+        <span class="title">複雑版の Rust ビルド時間（中央値）</span>
+        <span class="sub">編集後の build と check は、ドメインロジックのファイルを1行変えたあと。</span>
+      </figcaption>
+      <div class="legend"><span><i style="background:var(--s4)"></i>フレッシュビルド</span><span><i style="background:var(--rust)"></i>編集後 cargo build</span><span><i style="background:var(--rust-single)"></i>編集後 cargo check</span></div>
+      <div class="chart" id="c-complex"></div>
+    </figure>
+    <div class="table-wrap"><table>
+      <thead><tr><th>リソース数</th><th class="r">単体テストのビルド<br>（編集後、Rust）</th><th class="r">単体テストの実行<br>Rust / PHP</th><th class="r">フィーチャーテストの実行<br>Rust / PHP</th><th class="r">編集 → レスポンス<br>Rust / PHP</th></tr></thead>
+      <tbody>
+        <tr><td>25</td><td class="r">1.86 s</td><td class="r">0.21 / 0.20 s（500件）</td><td class="r">0.66 / 1.83 s（125件）</td><td class="r">4.06 / 0.010 s</td></tr>
+        <tr><td>50</td><td class="r">2.84 s</td><td class="r">0.22 / 0.27 s（1000件）</td><td class="r">1.22 / 3.80 s（250件）</td><td class="r">5.72 / 0.012 s</td></tr>
+        <tr><td>100</td><td class="r">5.40 s</td><td class="r">0.24 / 0.45 s（2000件）</td><td class="r">3.16 / 8.77 s（500件）</td><td class="r">9.88 / 0.014 s</td></tr>
+      </tbody>
+    </table></div>
+    <p>単体テスト2000件の実行は Rust で0.24秒です。ただし、ドメインのコードを1行変えると、実行の前に5.4秒の再ビルドが要ります。PHP は再ビルドなしで0.45秒です。1リソースのコード量は、Rust が本体352行（10ファイル）、PHP が551行（28ファイル）でした。</p>
+  </section>
+
+  <section id="taskboard">
+    <h2>Taskboard: 1万行の実アプリ</h2>
+    <p>生成したリソースの繰り返しではなく、モデル同士が関係し合う実際のアプリとして、チーム向けのタスク管理アプリを両方で作りました。28モデルで、ボード、WIP 制限、繰り返しタスク、依存関係、メンション、通知、自動化ルール、署名付き Webhook、JSON API、CSV のインポートとエクスポート、カスタムフィールド、監査ログ、レポートなどを備えます。URL・ページ・入力ルール・権限は共通の契約で固定し、Inertia + React の39画面を両方で共有しています。実装は AI エージェント（Claude）が5段階に分けて行い、どちらも全テストと lint が通っています。</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th></th><th class="r">Rust</th><th class="r">PHP</th></tr></thead>
+      <tbody>
+        <tr><td>アプリ本体（テストを除く、空行を除く）</td><td class="r">10,680 行・183ファイル</td><td class="r">11,607 行・305ファイル</td></tr>
+        <tr><td>うちハンドラ / コントローラ + 入力検証 + JSON 整形</td><td class="r">4,760</td><td class="r">4,542</td></tr>
+        <tr><td>うちモデル + ポリシー + ファクトリ</td><td class="r">2,148・27ファイル</td><td class="r">3,396・81ファイル</td></tr>
+        <tr><td>テスト</td><td class="r">11,579 行・567件</td><td class="r">9,306 行・694件</td></tr>
+        <tr><td>lint</td><td class="r">fmt、clippy pedantic</td><td class="r">Pint、PHPStan レベル5</td></tr>
+      </tbody>
+    </table></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>ビルドと開発ループ（中央値）</th><th class="r">Rust</th><th class="r">PHP</th></tr></thead>
+      <tbody>
+        <tr><td>依存クレートを含むコールドビルド</td><td class="r">166.6 s</td><td class="r">–</td></tr>
+        <tr><td>アプリのフレッシュビルド（dev / release）</td><td class="r">139.4 / 152.9 s</td><td class="r">–</td></tr>
+        <tr><td>1行編集後の build（ドメイン / ハンドラ / モデル）</td><td class="r">5.0 / 5.0 / 4.8 s</td><td class="r">–</td></tr>
+        <tr><td>編集後の check</td><td class="r">1.19 s</td><td class="r">–</td></tr>
+        <tr><td>編集後の静的解析</td><td class="r">clippy 6.82 s</td><td class="r">PHPStan 0.68 s（キャッシュなし 2.27 s）</td></tr>
+        <tr><td>整形チェック</td><td class="r">fmt 0.14 s</td><td class="r">Pint 0.09 s（キャッシュなし 3.65 s）</td></tr>
+        <tr><td>編集後のテストビルド（単体 / フィーチャー）</td><td class="r">2.25 / 6.30 s</td><td class="r">–</td></tr>
+        <tr><td>単体テストの実行</td><td class="r">0.22 s（137件）</td><td class="r">0.15 s（194件）</td></tr>
+        <tr><td>フィーチャーテストの実行</td><td class="r">2.86 s（430件）</td><td class="r">14.9 s（500件）</td></tr>
+        <tr><td>編集 → 最初のレスポンス</td><td class="r">6.83 s</td><td class="r">0.014 s</td></tr>
+      </tbody>
+    </table></div>
+    <p>Taskboard のフレッシュビルド（139秒）は、コード量が約3倍ある100リソースの複雑版（約3.5万行、46秒）より長くかかりました。rustc の <code>-Z time-passes</code> で内訳を見ると、コード生成は4秒ほどで、ほとんどが型チェックと借用チェックでした。生成した複雑版はリソース同士がほとんど参照し合いませんが、Taskboard はモデル・アクション・イベント・ポリシーが互いに参照し合います。行数より、型の数や関係の複雑さが効いていると考えられます。ただし、どの型やマクロが重いのかまでは特定していません。</p>
+    <figure>
+      <figcaption>
+        <span class="title">Taskboard のクレートをゼロからコンパイルしたときの内訳（rustc のパス、秒）</span>
+        <span class="sub"><code>RUSTC_BOOTSTRAP=1 cargo rustc --lib -- -Z time-passes</code>。合計137.4秒。コヒーレンス検査は型チェックの内側で動くので、型チェックの67秒に含まれます。</span>
+      </figcaption>
+      <div class="chart" id="c-passes"></div>
+    </figure>
+    <p>1行編集後のビルドは、ドメイン・ハンドラ・モデルのどれを変えても約5秒でした。1つのクレートなので、どこを変えても同じ範囲がインクリメンタルに再コンパイルされます。フィーチャーテストの実行は Rust が PHP の約5分の1でした。</p>
+  </section>
+
+  <section id="ci">
+    <h2>CI: GitHub Actions でジョブを並列実行</h2>
+    <p>各フレームワークのビルド・lint・単体テスト・フィーチャーテストを、4つの並列ジョブとして <code>ubuntu-latest</code> で実行しました。CI 全体の時間は、最も遅いジョブで決まります。キャッシュは、Rust が依存クレートの target/（<code>Swatinem/rust-cache</code>）、PHP が Composer のキャッシュです。</p>
+    <figure>
+      <figcaption>
+        <span class="title">CI 全体の時間（最も遅いジョブ、秒）</span>
+        <span class="sub">ジョブの時間から、ランナー割り当て待ちの「Set up job」を除いています。生成アプリは100リソースの複雑版。</span>
+      </figcaption>
+      <div class="legend"><span><i class="box" style="background:var(--rust)"></i>Rust</span><span><i class="box" style="background:var(--php)"></i>PHP</span></div>
+      <div class="chart" id="c-ci"></div>
+      <details><summary>ジョブごとの時間を表で見る</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th></th><th>ジョブ</th><th class="r">生成アプリ<br>キャッシュなし</th><th class="r">生成アプリ<br>キャッシュあり</th><th class="r">Taskboard<br>キャッシュなし</th><th class="r">Taskboard<br>キャッシュあり</th></tr></thead>
+          <tbody>
+            <tr><td>Rust</td><td>ビルド（release）</td><td class="r">648</td><td class="r">235</td><td class="r">697</td><td class="r">287</td></tr>
+            <tr><td>Rust</td><td>lint（fmt + clippy）</td><td class="r">122</td><td class="r">52</td><td class="r">300</td><td class="r">194</td></tr>
+            <tr><td>Rust</td><td>単体テスト</td><td class="r">131</td><td class="r">82</td><td class="r">265</td><td class="r">332</td></tr>
+            <tr><td>Rust</td><td>フィーチャーテスト</td><td class="r">203</td><td class="r">131</td><td class="r">400</td><td class="r">209</td></tr>
+            <tr><td>PHP</td><td>ビルド</td><td class="r">13</td><td class="r">11</td><td class="r">11</td><td class="r">15</td></tr>
+            <tr><td>PHP</td><td>lint（Pint + PHPStan）</td><td class="r">30</td><td class="r">43</td><td class="r">29</td><td class="r">26</td></tr>
+            <tr><td>PHP</td><td>単体テスト</td><td class="r">13</td><td class="r">15</td><td class="r">13</td><td class="r">14</td></tr>
+            <tr><td>PHP</td><td>フィーチャーテスト</td><td class="r">38</td><td class="r">38</td><td class="r">43</td><td class="r">44</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </figure>
+    <p>Rust で一番遅いのは、どの回も release ビルドかテストのためのコンパイルで、テストの実行そのものは数秒です。キャッシュがあると、生成アプリでは Rust の時間が約3分の1〜3分の2になりました。Taskboard ではキャッシュがあっても単体テストのジョブが速くなりません。rust-cache が保存するのは依存クレートだけで、重いアプリのクレートは毎回コンパイルし直すためです。単体テスト、フィーチャーテスト、clippy、release ビルドはそれぞれ別の設定でアプリをコンパイルするので、並列のジョブがそれぞれアプリ全体をコンパイルします。PHP はどのジョブも30〜45秒で、その大半はセットアップと Postgres の起動でした。</p>
+  </section>
+
+  <section id="code">
     <h2>書き味とコード量</h2>
-    <p>1リソースあたり、Rust は4ファイル133行、PHP は6ファイル170行でした（空行を除く。React ページは両方同じものなので除外）。Rust はモデルとファクトリが1ファイル、入力の型とハンドラが1ファイルにまとまり、マイグレーションに <code>down</code> がない分も短くなります。ルート登録と <code>mod</code> 宣言は、Rust が4行、PHP が2行です。</p>
+    <p>基本の CRUD 1リソースあたり、Rust は4ファイル133行、PHP は6ファイル170行でした（空行を除く。React ページは両方同じものなので除外）。Rust はモデルとファクトリが1ファイル、入力の型とハンドラが1ファイルにまとまり、マイグレーションに <code>down</code> がない分も短くなります。</p>
     <div class="table-wrap"><table>
       <thead><tr><th>役割</th><th>Rust</th><th class="r">行</th><th>PHP</th><th class="r">行</th></tr></thead>
       <tbody>
         <tr><td>モデル＋ファクトリ</td><td><code>src/models/post.rs</code></td><td class="r">25</td><td><code>Post.php</code> ＋ <code>PostFactory.php</code></td><td class="r">35</td></tr>
         <tr><td>マイグレーション</td><td><code>create_posts_table.rs</code>（前進のみ）</td><td class="r">12</td><td><code>create_posts_table.php</code>（up/down）</td><td class="r">21</td></tr>
         <tr><td>ハンドラ＋入力検証</td><td><code>handlers/posts.rs</code></td><td class="r">40</td><td><code>PostController.php</code> ＋ <code>PostRequest.php</code></td><td class="r">63</td></tr>
-        <tr><td>テスト5件</td><td><code>tests/posts.rs</code></td><td class="r">56</td><td><code>PostTest.php</code></td><td class="r">51</td></tr>
+        <tr><td>テスト5件</td><td><code>tests/resources/posts.rs</code></td><td class="r">56</td><td><code>PostTest.php</code></td><td class="r">51</td></tr>
       </tbody>
     </table></div>
     <div class="compare">
@@ -267,74 +405,88 @@ public function store(PostRequest $request): RedirectResponse
 }</pre>
       </div>
     </div>
-    <p>考え方はほぼそのまま移せます。違いが出るのは、間違いに気づくタイミングです。Rust では、未定義のカラム名、ファクトリに足りない必須カラム、<code>#[validate(authenticated)]</code> の書き忘れがコンパイルエラーになります。実際、今回書いたときも、古い <code>Post::latest()</code> の呼び方とテストヘルパーの置き場所の間違いは、テストを走らせる前にコンパイラが止めてくれました。</p>
+    <p>考え方はほぼそのまま移せます。違いが出るのは、間違いに気づくタイミングです。Rust では、未定義のカラム名、ファクトリに足りない必須カラム、<code>#[validate(authenticated)]</code> の書き忘れがコンパイルエラーになります。Taskboard の規模では、PHP は FormRequest・Resource・Rule・Policy を別ファイルに分けるので、ファイル数が Rust の1.7倍になりました。HTTP 層の行数はほぼ同じで、モデル層は PHP が1.6倍です。</p>
     <div class="table-wrap"><table>
       <thead><tr><th>PHP 版</th><th>Laravel for Rust</th></tr></thead>
       <tbody>
         <tr><td><code>php artisan route:list</code></td><td><code>laravel route:list</code> / <code>cargo run -- route:list</code></td></tr>
         <tr><td><code>Route::resource('posts', PostController::class)</code></td><td><code>resource!(posts)</code>（モジュールの関数名でアクションを判定）</td></tr>
+        <tr><td><code>Route::resource('photos.comments', …)-&gt;shallow()</code></td><td><code>resource!(photos::comments).shallow()</code></td></tr>
         <tr><td>FormRequest の <code>rules()</code> と <code>authorize()</code></td><td><code>#[laravel::input]</code> 構造体と <code>#[validate(...)]</code></td></tr>
-        <tr><td><code>$fillable</code> / <code>#[Fillable]</code></td><td><code>fills = Post</code>（入力構造体のフィールドだけが代入される）</td></tr>
-        <tr><td>Eloquent モデルと別ファイルのファクトリ</td><td><code>#[model]</code> 構造体と、同じファイル内の <code>#[factory]</code></td></tr>
+        <tr><td>Eloquent モデルと別ファイルのファクトリ・ポリシー</td><td><code>#[model]</code> 構造体と、同じファイル内の <code>#[factory]</code>・<code>#[policy]</code></td></tr>
         <tr><td><code>up()</code> / <code>down()</code> マイグレーション</td><td><code>migrate()</code> のみ（前進のみ、バイナリに組み込み）</td></tr>
         <tr><td><code>$this-&gt;actingAs($user)-&gt;post(...)</code></td><td><code>app.post(...).acting_as(&amp;user)</code></td></tr>
       </tbody>
     </table></div>
   </section>
 
-  <section>
-    <h2>このプロジェクトで効きそうなこと</h2>
+  <section id="takeaways">
+    <h2>わかったこと</h2>
     <ul class="points">
-      <li><strong>フィーチャーテストは1バイナリにまとめる。</strong> 50リソースで、テストビルド62秒→5秒、実行14秒→1.9秒になりました。リソースが10個を超えたあたりから差が目立ちます。</li>
-      <li><strong>編集中の確認は <code>cargo check</code>（rust-analyzer）で。</strong> 50リソースでも1.3秒です。サーバーの再起動は <code>laravel dev</code> に任せます。</li>
-      <li><strong>macOS の初回実行の遅さは、再ビルドのたびに1〜2秒かかる。</strong> システム設定の「プライバシーとセキュリティ」→「デベロッパツール」にターミナルを追加すると、この検査を省けることがあります（今回は未検証）。</li>
-      <li><strong>PHP の速さは「ビルドがないこと」から来ている。</strong> その代わり、型の間違いは実行するまでわかりません。PHPStan などの静的解析を入れると、その時間がかかるようになります。</li>
+      <li><strong>フィーチャーテストは1バイナリにまとめる。</strong> 50リソースで、テストビルドが62秒から5秒、実行が14秒から2秒になりました。リソースが10個を超えたあたりから差が目立ちます。</li>
+      <li><strong>編集中の確認は <code>cargo check</code>（rust-analyzer）で。</strong> 100リソースでも2秒、Taskboard で1.2秒です。</li>
+      <li><strong>フレッシュビルドは、行数より型の関係で重くなる。</strong> 1万行の Taskboard が、3.5万行の生成アプリより3倍遅くなりました。インクリメンタルなビルドは5秒前後に収まるので、日々の開発で効くのはフレッシュビルドが走る場面、つまり CI、ブランチの切り替え、依存の更新です。</li>
+      <li><strong>CI は Rust のコンパイル時間で決まる。</strong> rust-cache が効くのは依存クレートだけです。アプリのクレートが重い場合は、クレートを分けて並列化することが候補になります。生成アプリでは、5〜10クレートでフレッシュビルドが半分以下になりました。</li>
+      <li><strong>PHP の速さは、ビルドがないことから来ている。</strong> その代わり、型の間違いは実行するまでわかりません。静的解析（PHPStan）を入れても、編集後は0.7秒、キャッシュなしでも2.3秒でした。</li>
+      <li><strong>macOS の初回実行の検査で、再ビルドのたびに1〜2秒かかる。</strong> システム設定の「プライバシーとセキュリティ」→「デベロッパツール」にターミナルを追加すると、この検査を省けることがあります（今回は未検証）。</li>
     </ul>
   </section>
 
-  <section>
+  <section id="method">
     <h2>計測条件</h2>
     <div class="table-wrap"><table>
       <tbody>
         <tr><th>マシン</th><td>Apple M4（10コア）、macOS、メモリ 24 GB</td></tr>
-        <tr><th>Rust</th><td>rustc 1.99.1、laravel-rust 0.1.4、dev プロファイル（<code>debug = "line-tables-only"</code>）、sccache 無効、専用の build-dir</td></tr>
-        <tr><th>PHP</th><td>PHP 8.4（Docker、opcache 有効・<code>revalidate_freq=0</code>）、Laravel 13.45、inertia-laravel 3.8、<code>php artisan serve</code></td></tr>
+        <tr><th>Rust</th><td>rustc 1.99.1、laravel-rust 0.1.4、dev プロファイル（<code>debug = "line-tables-only"</code>）、sccache 無効、専用の build-dir。macOS 上で直接実行</td></tr>
+        <tr><th>PHP</th><td>PHP 8.4（Docker、opcache 有効・<code>revalidate_freq=0</code>）、Laravel 13.45、inertia-laravel 3.8、<code>php artisan serve</code>、Larastan（PHPStan レベル5）、Pint</td></tr>
         <tr><th>DB</th><td>Postgres 17（Docker）。両方のテストが同じサーバーを使用</td></tr>
-        <tr><th>リソース</th><td>Post の雛形から名詞を変えて複製。index/create/store/show/edit/update/destroy、タイトル必須・255文字以内、ログイン必須の作成と更新。権限ポリシーは両方とも省略</td></tr>
+        <tr><th>CI</th><td>GitHub Actions の <code>ubuntu-latest</code>。Rust 1.99、PHP 8.4、Postgres 17 をコンテナで起動</td></tr>
+        <tr><th>中央値</th><td>フレッシュビルド3回、編集後のビルド5回、テストのビルド3回、実行2回。実行ごとに15〜25%ほどばらつきます</td></tr>
       </tbody>
     </table></div>
-    <p class="note">PHP は Docker（Linux VM）上、Rust は macOS 上で直接動かしています。CPU 性能はほぼ同じですが、ファイル I/O と初回実行の検査には差があります。ソースと生データは <code>bench/</code> にあり、<code>bench/README.md</code> の手順で再計測できます。</p>
+    <p class="note">PHP は Docker（Linux VM）上、Rust は macOS 上で直接動かしています。CPU 性能はほぼ同じですが、ファイル I/O と初回実行の検査には差があります。ソース、生データ、再計測の手順は <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench">github.com/shm11c3/laravel-rust-vs-php-bench</a> にあります。</p>
   </section>
 </main>
 
 <script>
-const X = [0, 10, 25, 50];
-const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const sec = (v) => (v < 0.1 ? `${(v * 1000).toFixed(0)}ms` : `${v < 10 ? v.toFixed(1) : v.toFixed(0)}s`);
 
-function lineChart(id, { series, yMax, yStep, unit, fmt, extra = [] }) {
+function placeTip(el, svg, tip, W, x, y) {
+  const box = svg.getBoundingClientRect(), scale = box.width / W;
+  tip.style.left = `${Math.min(Math.max(x * scale, 90), box.width - 90)}px`;
+  tip.style.top = `${y * scale}px`;
+  tip.hidden = false;
+}
+
+function lineChart(id, { xs, index = false, xMax, xLabel, unitLabel = (x) => `${x}`, series, yMax, yStep, unit, fmt, label }) {
   const el = document.getElementById(id);
-  const W = 640, H = 260, m = { t: 14, r: 96, b: 34, l: 44 };
+  const W = 640, H = 260, m = { t: 14, r: 104, b: 34, l: 44 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const xs = (x) => m.l + (x / 50) * iw;
-  const ys = (y) => m.t + ih - (y / yMax) * ih;
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${el.dataset.label || ''}">`;
+  const px = (x) => (index ? m.l + (xs.indexOf(x) / (xs.length - 1)) * iw : m.l + (x / xMax) * iw);
+  const py = (y) => m.t + ih - (y / yMax) * ih;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">`;
   for (let y = 0; y <= yMax + 1e-9; y += yStep) {
-    s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${ys(y)}" y2="${ys(y)}" stroke="var(--grid)" stroke-width="1"/>`;
-    s += `<text x="${m.l - 8}" y="${ys(y) + 4}" text-anchor="end">${+y.toFixed(2)}${unit}</text>`;
+    s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${py(y)}" y2="${py(y)}" stroke="var(--grid)" stroke-width="1"/>`;
+    s += `<text x="${m.l - 8}" y="${py(y) + 4}" text-anchor="end">${+y.toFixed(2)}${unit}</text>`;
   }
-  X.forEach((x) => { s += `<text x="${xs(x)}" y="${H - 12}" text-anchor="middle">${x}</text>`; });
-  s += `<text x="${m.l + iw}" y="${H}" text-anchor="end">リソース数</text>`;
+  xs.forEach((x) => { s += `<text x="${px(x)}" y="${H - 12}" text-anchor="middle">${x}</text>`; });
+  s += `<text x="${m.l + iw}" y="${H}" text-anchor="end">${xLabel}</text>`;
   series.forEach((ser) => {
-    const pts = ser.values.map((v, i) => [ser.x ? ser.x[i] : X[i], v]).filter((p) => p[1] != null);
+    const pts = ser.values.map((v, i) => [(ser.x || xs)[i], v]).filter((p) => p[1] != null);
     if (pts.length > 1) {
-      s += `<path class="series" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${xs(p[0])},${ys(p[1])}`).join('')}" fill="none" stroke="var(${ser.color})" stroke-width="2" stroke-linejoin="round" ${ser.dash ? 'stroke-dasharray="4 4"' : ''}/>`;
+      s += `<path class="series" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${px(p[0])},${py(p[1])}`).join('')}" fill="none" stroke="var(${ser.color})" stroke-width="2" stroke-linejoin="round"/>`;
     }
-    pts.forEach((p) => { s += `<circle cx="${xs(p[0])}" cy="${ys(p[1])}" r="4" fill="var(${ser.color})" stroke="var(--surface)" stroke-width="2"/>`; });
+    pts.forEach((p) => { s += `<circle cx="${px(p[0])}" cy="${py(p[1])}" r="4" fill="var(${ser.color})" stroke="var(--surface)" stroke-width="2"/>`; });
     const last = pts[pts.length - 1];
-    s += `<text class="lbl" x="${xs(last[0]) + 9}" y="${ys(last[1]) + 4 + (ser.dy || 0)}">${ser.name} ${fmt(last[1])}</text>`;
+    s += `<text class="lbl" x="${px(last[0]) + 9}" y="${py(last[1]) + 4 + (ser.dy || 0)}">${ser.name} ${fmt(last[1])}</text>`;
   });
   s += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3" visibility="hidden"/>`;
-  X.forEach((x) => { s += `<rect class="hit" data-x="${x}" x="${xs(x) - iw / 8}" y="${m.t}" width="${iw / 4}" height="${ih}" fill="transparent"/>`; });
+  const pos = xs.map(px);
+  xs.forEach((x, i) => {
+    const left = i ? (pos[i - 1] + pos[i]) / 2 : pos[i] - 20;
+    const right = i < xs.length - 1 ? (pos[i] + pos[i + 1]) / 2 : pos[i] + 20;
+    s += `<rect class="hit" data-x="${x}" x="${left}" y="${m.t}" width="${right - left}" height="${ih}" fill="transparent"/>`;
+  });
   s += `</svg>`;
   el.innerHTML = s;
   const tip = document.createElement('div');
@@ -343,51 +495,133 @@ function lineChart(id, { series, yMax, yStep, unit, fmt, extra = [] }) {
   el.querySelectorAll('.hit').forEach((r) => {
     r.addEventListener('pointerenter', () => {
       const x = +r.dataset.x;
-      xh.setAttribute('x1', xs(x)); xh.setAttribute('x2', xs(x)); xh.setAttribute('visibility', 'visible');
+      xh.setAttribute('x1', px(x)); xh.setAttribute('x2', px(x)); xh.setAttribute('visibility', 'visible');
       const rows = series.map((ser) => {
-        const i = (ser.x || X).indexOf(x);
+        const i = (ser.x || xs).indexOf(x);
         return i < 0 || ser.values[i] == null ? '' : `<div><span class="sw" style="background:var(${ser.color})"></span>${ser.name} <b>${fmt(ser.values[i])}</b></div>`;
       }).join('');
-      tip.innerHTML = `<div>${x} リソース</div>${rows}`;
-      const box = svg.getBoundingClientRect(), scale = box.width / W;
-      tip.style.left = `${Math.min(Math.max(xs(x) * scale, 90), box.width - 90)}px`;
-      tip.style.top = `${m.t * scale + 8}px`;
-      tip.hidden = false;
+      tip.innerHTML = `<div>${unitLabel(x)}</div>${rows}`;
+      placeTip(el, svg, tip, W, px(x), m.t + 8);
     });
     r.addEventListener('pointerleave', () => { tip.hidden = true; xh.setAttribute('visibility', 'hidden'); });
   });
 }
 
-const sec = (v) => (v < 0.1 ? `${(v * 1000).toFixed(0)}ms` : `${v < 10 ? v.toFixed(1) : v.toFixed(0)}s`);
+function barChart(id, { groups, max, step, fmt, label }) {
+  const el = document.getElementById(id);
+  const rowsCount = groups.reduce((n, g) => n + g.bars.length, 0);
+  const W = 640, barH = 16, gap = 2, groupGap = 14, m = { t: 8, r: 72, b: 26, l: 172 };
+  const ih = rowsCount * (barH + gap) + (groups.length - 1) * groupGap;
+  const H = m.t + ih + m.b, iw = W - m.l - m.r;
+  const pxv = (v) => m.l + (v / max) * iw;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">`;
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    s += `<line x1="${pxv(v)}" x2="${pxv(v)}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--grid)" stroke-width="1"/>`;
+    s += `<text x="${pxv(v)}" y="${H - 8}" text-anchor="middle">${v}</text>`;
+  }
+  let y = m.t;
+  const hits = [];
+  groups.forEach((g, gi) => {
+    const top = y;
+    g.bars.forEach((b) => {
+      const w = Math.max(pxv(b.value) - m.l, 1);
+      const r = Math.min(4, w / 2, barH / 2);
+      s += `<path d="M${m.l},${y} H${m.l + w - r} Q${m.l + w},${y} ${m.l + w},${y + r} V${y + barH - r} Q${m.l + w},${y + barH} ${m.l + w - r},${y + barH} H${m.l} Z" fill="var(${b.color})"/>`;
+      s += `<text class="lbl" x="${m.l + w + 6}" y="${y + barH - 4}">${fmt(b.value)}</text>`;
+      if (b.name) s += `<text class="cat" x="${m.l - 8}" y="${y + barH - 4}" text-anchor="end">${b.name}</text>`;
+      hits.push({ y, b, g });
+      y += barH + gap;
+    });
+    if (g.name) s += `<text class="cat" x="${m.l - 8}" y="${top + (y - gap - top) / 2 + 4}" text-anchor="end">${g.name}</text>`;
+    y += gi < groups.length - 1 ? groupGap : 0;
+  });
+  hits.forEach((h, i) => { s += `<rect class="hit" data-i="${i}" x="${m.l}" y="${h.y - gap / 2}" width="${iw}" height="${barH + gap}" fill="transparent"/>`; });
+  s += `</svg>`;
+  el.innerHTML = s;
+  const tip = document.createElement('div');
+  tip.className = 'tip'; tip.hidden = true; el.appendChild(tip);
+  const svg = el.querySelector('svg');
+  el.querySelectorAll('.hit').forEach((r) => {
+    r.addEventListener('pointerenter', () => {
+      const h = hits[+r.dataset.i];
+      tip.innerHTML = `${h.g.name ? `<div>${h.g.name}</div>` : ''}<div><span class="sw" style="background:var(${h.b.color})"></span>${h.b.tip || h.b.name} <b>${fmt(h.b.value)}</b></div>`;
+      placeTip(el, svg, tip, W, pxv(h.b.value), h.y);
+    });
+    r.addEventListener('pointerleave', () => { tip.hidden = true; });
+  });
+}
 
-lineChart('c-loop', {
-  yMax: 6, yStep: 1, unit: 's', fmt: sec,
+const RES = [0, 10, 25, 50, 100];
+const resChart = (id, opts) => lineChart(id, { xs: RES, xMax: 100, xLabel: 'リソース数', unitLabel: (x) => `${x} リソース`, ...opts });
+
+resChart('c-loop', {
+  label: '編集から最初のレスポンスまでの時間', yMax: 9, yStep: 3, unit: 's', fmt: sec,
   series: [
-    { name: 'Rust', color: '--rust', values: [2.50, 3.09, 4.04, 5.45] },
-    { name: 'PHP', color: '--php', values: [0.0097, 0.0088, 0.0109, 0.0112] },
+    { name: 'Rust', color: '--rust', values: [2.49, 3.11, 3.74, 5.10, 8.01] },
+    { name: 'PHP', color: '--php', values: [0.009, 0.009, 0.010, 0.011, 0.012] },
   ],
 });
-lineChart('c-build', {
-  yMax: 16, yStep: 4, unit: 's', fmt: sec,
+resChart('c-build', {
+  label: 'アプリのビルド時間', yMax: 35, yStep: 5, unit: 's', fmt: sec,
   series: [
-    { name: 'フレッシュ', color: '--s4', values: [1.69, 4.10, 8.07, 15.36] },
-    { name: 'build', color: '--rust', values: [1.15, 1.46, 2.02, 2.79], dy: -6 },
-    { name: 'check', color: '--rust-single', values: [0.41, 0.56, 0.81, 1.30], dy: 8 },
+    { name: 'フレッシュ', color: '--s4', values: [1.83, 4.48, 9.36, 17.87, 32.09] },
+    { name: 'build', color: '--rust', values: [1.19, 1.56, 2.18, 3.87, 5.59], dy: -5 },
+    { name: 'check', color: '--rust-single', values: [0.44, 0.62, 0.85, 1.25, 2.03], dy: 7 },
   ],
 });
-lineChart('c-testbuild', {
-  yMax: 70, yStep: 10, unit: 's', fmt: sec,
+resChart('c-testbuild', {
+  label: '編集後のテストビルド時間', yMax: 70, yStep: 10, unit: 's', fmt: sec,
   series: [
-    { name: 'ファイルごと', color: '--rust', values: [2.04, 7.67, 15.62, 61.95] },
-    { name: '1バイナリ', color: '--rust-single', values: [5.03], x: [50] },
+    { name: 'ファイルごと', color: '--rust', values: [2.04, 7.67, 15.62, 61.95], x: [0, 10, 25, 50] },
+    { name: '1バイナリ', color: '--rust-single', values: [2.33, 3.40, 4.07, 6.05, 10.92] },
   ],
 });
-lineChart('c-testrun', {
-  yMax: 15, yStep: 3, unit: 's', fmt: sec,
+resChart('c-testrun', {
+  label: 'テスト実行時間', yMax: 15, yStep: 3, unit: 's', fmt: sec,
   series: [
-    { name: 'Rust', color: '--rust', values: [0.38, 2.35, 6.05, 13.91] },
-    { name: 'PHP', color: '--php', values: [0.16, 0.92, 1.91, 3.97], dy: -4 },
-    { name: '1バイナリ', color: '--rust-single', values: [1.92], x: [50], dy: 10 },
+    { name: 'ファイルごと', color: '--rust', values: [0.38, 2.35, 6.05, 13.91], x: [0, 10, 25, 50] },
+    { name: 'PHP', color: '--php', values: [0.15, 0.87, 1.90, 3.85, 9.14] },
+    { name: '1バイナリ', color: '--rust-single', values: [0.39, 0.77, 1.82, 2.00, 4.11] },
+  ],
+});
+lineChart('c-crates', {
+  label: 'クレート数ごとのビルド時間', xs: [1, 2, 5, 10, 20], index: true, xLabel: 'クレート数', unitLabel: (x) => `${x} クレート`,
+  yMax: 30, yStep: 5, unit: 's', fmt: sec,
+  series: [
+    { name: 'フレッシュ', color: '--s4', values: [28.80, 17.38, 12.51, 12.19, 13.85] },
+    { name: '共通編集', color: '--rust', values: [4.79, 4.02, 3.40, 3.80, 5.10], dy: -3 },
+    { name: '末端編集', color: '--rust-single', values: [4.79, 3.40, 2.36, 2.08, 1.95], dy: 6 },
+  ],
+});
+lineChart('c-complex', {
+  label: '複雑版の Rust ビルド時間', xs: [25, 50, 100], xMax: 100, xLabel: 'リソース数', unitLabel: (x) => `${x} リソース`,
+  yMax: 50, yStep: 10, unit: 's', fmt: sec,
+  series: [
+    { name: 'フレッシュ', color: '--s4', values: [11.18, 21.30, 46.30] },
+    { name: 'build', color: '--rust', values: [2.55, 3.85, 7.23], dy: -4 },
+    { name: 'check', color: '--rust-single', values: [1.08, 1.83, 3.46], dy: 8 },
+  ],
+});
+barChart('c-passes', {
+  label: 'rustc のパス別時間', max: 70, step: 10, fmt: (v) => `${v.toFixed(1)}s`,
+  groups: [
+    { bars: [
+      { name: '型チェック', color: '--rust', value: 66.8 },
+      { name: '└ うちコヒーレンス検査', tip: 'うちコヒーレンス検査', color: '--s4', value: 49.5 },
+      { name: '借用チェック', color: '--rust', value: 56.4 },
+      { name: 'メタデータ生成', color: '--rust', value: 9.6 },
+      { name: '単相化の収集', color: '--rust', value: 8.9 },
+      { name: 'コード生成（LLVM）', color: '--rust', value: 3.6 },
+    ] },
+  ],
+});
+barChart('c-ci', {
+  label: 'CI 全体の時間', max: 700, step: 100, fmt: (v) => `${v}s`,
+  groups: [
+    { name: '生成・キャッシュなし', bars: [{ tip: 'Rust', color: '--rust', value: 648 }, { tip: 'PHP', color: '--php', value: 38 }] },
+    { name: '生成・キャッシュあり', bars: [{ tip: 'Rust', color: '--rust', value: 235 }, { tip: 'PHP', color: '--php', value: 43 }] },
+    { name: 'Taskboard・キャッシュなし', bars: [{ tip: 'Rust', color: '--rust', value: 697 }, { tip: 'PHP', color: '--php', value: 43 }] },
+    { name: 'Taskboard・キャッシュあり', bars: [{ tip: 'Rust', color: '--rust', value: 332 }, { tip: 'PHP', color: '--php', value: 44 }] },
   ],
 });
 </script>
