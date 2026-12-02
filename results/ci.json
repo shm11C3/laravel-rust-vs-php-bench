@@ -670,5 +670,325 @@
         }
       }
     }
+  },
+  "php-generated-cold": {
+    "run_id": 46865639039,
+    "jobs": {
+      "php-feature": {
+        "conclusion": "success",
+        "seconds": 42.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Generate app": 1.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 0.0,
+          "Start Postgres": 8.0,
+          "Install dependencies": 6.0,
+          "Feature tests": 18.0,
+          "Post Run actions/cache@v4": 1.0,
+          "Post Run actions/checkout@v4": 1.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-unit": {
+        "conclusion": "success",
+        "seconds": 19.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 2.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Generate app": 0.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 0.0,
+          "Install dependencies": 7.0,
+          "Unit tests": 1.0,
+          "Post Run actions/cache@v4": 2.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-lint": {
+        "conclusion": "success",
+        "seconds": 37.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 2.0,
+          "Generate app": 1.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 0.0,
+          "Install dependencies": 7.0,
+          "Lint": 20.0,
+          "Post Run actions/cache@v4": 2.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-build": {
+        "conclusion": "success",
+        "seconds": 14.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Generate app": 0.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 1.0,
+          "Build": 4.0,
+          "Post Run actions/cache@v4": 1.0,
+          "Post Run actions/checkout@v4": 1.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-${{ matrix.task }}": {
+        "conclusion": "skipped",
+        "seconds": -1.0,
+        "steps": {}
+      }
+    }
+  },
+  "php-taskboard-cold": {
+    "run_id": 46865645021,
+    "jobs": {
+      "php-unit": {
+        "conclusion": "success",
+        "seconds": 15.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 0.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 0.0,
+          "Install dependencies": 6.0,
+          "Unit tests": 1.0,
+          "Post Run actions/cache@v4": 1.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-feature": {
+        "conclusion": "success",
+        "seconds": 41.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 2.0,
+          "Run shivammathur/setup-php@v2": 2.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 1.0,
+          "Start Postgres": 9.0,
+          "Install dependencies": 6.0,
+          "Feature tests": 16.0,
+          "Post Run actions/cache@v4": 2.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-lint": {
+        "conclusion": "success",
+        "seconds": 32.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 4.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 0.0,
+          "Install dependencies": 7.0,
+          "Lint": 13.0,
+          "Post Run actions/cache@v4": 3.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-build": {
+        "conclusion": "success",
+        "seconds": 16.0,
+        "steps": {
+          "Set up job": 2.0,
+          "Run actions/checkout@v4": 4.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Configure app": 1.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 0.0,
+          "Build": 4.0,
+          "Post Run actions/cache@v4": 1.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-${{ matrix.task }}": {
+        "conclusion": "skipped",
+        "seconds": -1.0,
+        "steps": {}
+      }
+    }
+  },
+  "php-generated-warm": {
+    "run_id": 46865821360,
+    "jobs": {
+      "php-build": {
+        "conclusion": "success",
+        "seconds": 13.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Generate app": 1.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 1.0,
+          "Build": 3.0,
+          "Post Run actions/cache@v4": 0.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-feature": {
+        "conclusion": "success",
+        "seconds": 34.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Generate app": 0.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 1.0,
+          "Start Postgres": 12.0,
+          "Install dependencies": 3.0,
+          "Feature tests": 11.0,
+          "Post Run actions/cache@v4": 0.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-unit": {
+        "conclusion": "success",
+        "seconds": 16.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 2.0,
+          "Run shivammathur/setup-php@v2": 2.0,
+          "Generate app": 1.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 2.0,
+          "Install dependencies": 3.0,
+          "Unit tests": 1.0,
+          "Post Run actions/cache@v4": 0.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-lint": {
+        "conclusion": "success",
+        "seconds": 40.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Generate app": 0.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 1.0,
+          "Run actions/cache@v4": 0.0,
+          "Install dependencies": 4.0,
+          "Lint": 29.0,
+          "Post Run actions/cache@v4": 0.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-${{ matrix.task }}": {
+        "conclusion": "skipped",
+        "seconds": 0.0,
+        "steps": {}
+      }
+    }
+  },
+  "php-taskboard-warm": {
+    "run_id": 46865827712,
+    "jobs": {
+      "php-lint": {
+        "conclusion": "success",
+        "seconds": 21.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 1.0,
+          "Install dependencies": 3.0,
+          "Lint": 9.0,
+          "Post Run actions/cache@v4": 0.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-build": {
+        "conclusion": "success",
+        "seconds": 11.0,
+        "steps": {
+          "Set up job": 0.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 1.0,
+          "Build": 2.0,
+          "Post Run actions/cache@v4": 1.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-feature": {
+        "conclusion": "success",
+        "seconds": 38.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 2.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 1.0,
+          "Run actions/cache@v4": 1.0,
+          "Start Postgres": 11.0,
+          "Install dependencies": 3.0,
+          "Feature tests": 15.0,
+          "Post Run actions/cache@v4": 0.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-unit": {
+        "conclusion": "success",
+        "seconds": 13.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run shivammathur/setup-php@v2": 3.0,
+          "Configure app": 0.0,
+          "Locate Composer cache": 0.0,
+          "Run actions/cache@v4": 1.0,
+          "Install dependencies": 3.0,
+          "Unit tests": 1.0,
+          "Post Run actions/cache@v4": 0.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-${{ matrix.task }}": {
+        "conclusion": "skipped",
+        "seconds": -1.0,
+        "steps": {}
+      }
+    }
   }
 }
