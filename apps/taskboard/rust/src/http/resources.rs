@@ -3,7 +3,8 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{LabelRef, Priority, Project, Recurrence, Task, UserRef};
+use crate::models::{Activity, ActivityKind, LabelRef, Priority, Project, Recurrence, Task, UserNotification, UserRef};
+use crate::models::{NotificationData, NotificationKind};
 
 /// The compact task shape that boards, lists, and the dashboard share.
 #[derive(Clone, Debug, Serialize)]
@@ -114,5 +115,57 @@ impl TaskDetail {
                 name: task.column.name.clone(),
             },
         })
+    }
+}
+
+/// An activity log entry as the task page and the project's activity feed show it.
+#[derive(Clone, Debug, Serialize)]
+pub struct ActivityEntry {
+    pub id: i64,
+    pub kind: ActivityKind,
+    pub properties: serde_json::Value,
+    pub created_at: Timestamp,
+    pub user: UserRef,
+    pub task: Option<TaskRef>,
+}
+
+impl ActivityEntry {
+    /// Builds an entry from an activity loaded with its user and, if it has one, its task.
+    pub fn new(activity: &Activity, project: &Project) -> Self {
+        Self {
+            id: activity.id,
+            kind: activity.kind,
+            properties: activity.properties.clone(),
+            created_at: activity.created_at,
+            user: UserRef::from(&*activity.user),
+            task: activity.task.as_ref().map(|task| TaskRef::new(task, project)),
+        }
+    }
+}
+
+/// A notification as the notification list and the dashboard show it.
+#[derive(Clone, Debug, Serialize)]
+pub struct NotificationEntry {
+    pub id: i64,
+    pub kind: NotificationKind,
+    pub data: NotificationData,
+    pub read_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub task: Option<TaskRef>,
+}
+
+impl NotificationEntry {
+    /// Builds an entry from a notification loaded with its task and the task's project.
+    pub fn new(notification: UserNotification) -> Self {
+        let task = notification.task.as_ref().map(|task| TaskRef::new(task, &task.project));
+
+        Self {
+            id: notification.id,
+            kind: notification.kind,
+            data: notification.data,
+            read_at: notification.read_at,
+            created_at: notification.created_at,
+            task,
+        }
     }
 }

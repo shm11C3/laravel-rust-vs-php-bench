@@ -72,6 +72,26 @@ impl Project {
         projects.filter(Project::visibility.eq(Visibility::Organization) | Project::id.is_in(joined))
     }
 
+    /// Every project the user can see, across all their organizations.
+    pub fn visible_anywhere_to(user: &User) -> Builder<Project> {
+        let memberships = Membership::query().filter(Membership::user_id.eq(user.id));
+        let organizations = memberships.clone().select_column(Membership::organization_id);
+        let administered = memberships
+            .filter(Membership::role.is_in([Role::Admin, Role::Owner]))
+            .select_column(Membership::organization_id);
+        let joined = ProjectMember::query()
+            .filter(ProjectMember::user_id.eq(user.id))
+            .select_column(ProjectMember::project_id);
+
+        Project::query()
+            .filter(Project::organization_id.is_in(organizations))
+            .filter(
+                Project::visibility.eq(Visibility::Organization)
+                    | Project::organization_id.is_in(administered)
+                    | Project::id.is_in(joined),
+            )
+    }
+
     /// The users who can see the project: every organization member, or for a private project
     /// its members and the organization's admins.
     pub fn viewers(&self) -> Builder<User> {

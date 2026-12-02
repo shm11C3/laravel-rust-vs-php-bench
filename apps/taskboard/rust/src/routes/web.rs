@@ -3,8 +3,9 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
-    column_positions, dashboard, invitation_acceptances, invitations, organizations, project_archives, projects,
-    registrations, sessions, task_assignments, task_completions, task_labels, task_moves, task_watchers, tasks,
+    column_positions, dashboard, invitation_acceptances, invitations, notification_reads, notifications, organizations,
+    project_archives, projects, registrations, sessions, task_assignments, task_completions, task_labels, task_moves,
+    task_watchers, tasks,
 };
 
 pub fn routes(route: &mut Router) {
@@ -25,6 +26,8 @@ pub fn routes(route: &mut Router) {
         resource!(organizations::memberships::{index, update, destroy}).shallow();
         resource!(organizations::invitations::{index, store, destroy}).shallow();
         resource!(organizations::projects::{index, create, store});
+        resource!(organizations::automation_rules::{index, store, update, destroy}).shallow();
+        resource!(organizations::webhooks::{index, store, update, destroy}).shallow();
 
         route.get("/invitations/{invitation:token}", invitations::show);
         route.post("/invitation-acceptances", invitation_acceptances::store);
@@ -41,6 +44,10 @@ pub fn routes(route: &mut Router) {
         route.put("/columns/{column}/position", column_positions::update);
 
         resource!(projects::labels::{index, store, update, destroy}).shallow();
+        resource!(projects::activities::{index});
+        resource!(projects::saved_filters::{index, store, destroy}).shallow();
+        route.get("/projects/{project}/time-report", projects::time_reports::show);
+        resource!(projects::exports::{store});
 
         resource!(projects::tasks::{index, create, store});
         resource!(tasks::{show, edit, update, destroy});
@@ -56,6 +63,10 @@ pub fn routes(route: &mut Router) {
         resource!(tasks::comments::{store, update, destroy}).shallow();
         resource!(tasks::attachments::{store, show, destroy}).shallow();
         resource!(tasks::time_entries::{index, store, destroy}).shallow();
+
+        route.get("/notifications", notifications::index);
+        route.post("/notification-reads", notification_reads::store);
+        route.delete("/notification-reads/{user_notification}", notification_reads::destroy);
     });
 
     route.fallback(async || laravel::abort(404));

@@ -2,6 +2,8 @@ pub mod column_positions;
 pub mod dashboard;
 pub mod invitation_acceptances;
 pub mod invitations;
+pub mod notification_reads;
+pub mod notifications;
 pub mod organizations;
 pub mod project_archives;
 pub mod projects;

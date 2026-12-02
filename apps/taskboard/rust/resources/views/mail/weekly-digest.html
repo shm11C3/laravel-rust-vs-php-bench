@@ -1,0 +1,28 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your week: {{ total }}</h1>
+    <p>
+        Here is the time you logged from {{ week_start|date("%B %-d") }} to {{ week_end|date("%B %-d, %Y") }}.
+    </p>
+
+    {% call mail.table() %}
+        <table>
+            <thead>
+                <tr>
+                    <th align="left">Project</th>
+                    <th align="right">Time</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for project in projects %}
+                    <tr>
+                        <td>{{ project.key }} {{ project.name }}</td>
+                        <td align="right">{{ project.formatted }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endcall %}
+{% endblock %}

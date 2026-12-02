@@ -1,5 +1,5 @@
 use app::models::{Column, Membership, Organization, Project, Role, Task, User};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::TestRequest;
 use serde_json::Value;
 
@@ -25,6 +25,15 @@ pub async fn member_of(organization: &Organization, role: Role) -> laravel::Resu
         role,
     })
     .await?;
+
+    Ok(user)
+}
+
+/// A member with a known name, so mentions and messages can refer to them.
+pub async fn member_named(organization: &Organization, name: &str, role: Role) -> laravel::Result<User> {
+    let mut user = member_of(organization, role).await?;
+
+    update!(user { name }).await?;
 
     Ok(user)
 }

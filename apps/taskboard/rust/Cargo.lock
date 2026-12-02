@@ -4022,10 +4022,14 @@ dependencies = [
 name = "taskboard"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
+ "hex",
+ "hmac",
  "laravel-rust",
  "mimalloc",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "tracing",

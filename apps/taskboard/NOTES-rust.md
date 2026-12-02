@@ -31,3 +31,68 @@ Where the Rust app differs from CONTRACT.md, or settles something the contract l
 - **Order of checks:** Every task-bound route (`/tasks/{task}/...`, `/comments/{comment}`, `/checklist-items/{checklist_item}`, ...) validates the body before authorizing, as described for child-bound routes in phase 1. POST /projects/{project}/tasks authorizes first through `#[validate(authorize(..))]`.
 - **`can_edit`, `can_delete` and `can.update`** come from the same `ProjectPolicy` checks as the endpoints, so they're false on archived projects.
 - **Checklist items:** Deleting one renumbers the rest from zero.
+
+## フェーズ3
+
+- **How the listeners run:** Every listener in `src/listeners/` runs in-process once the dispatching transaction commits. They cover the activity log, notifications, automation rules, and queueing webhooks. Notification and mention emails are queued with `mail::to(..).queue(..)`, and webhooks go out through the queued `DeliverWebhook` job. The jobs (`ExportTasks`, `SendDueReminders`, `SendWeeklyDigests`) send their mail with `send`. The framework runs one event's listeners in order of their module paths, so `activity_log` records an event before `automation` runs the rules it triggers.
+- **Chaining depth:** The framework runs after-commit listeners in a task of their own and restores the context they were registered in. A tokio task-local therefore doesn't reach the listeners that a rule's actions trigger. The depth is kept as a hidden context value (`context::add_hidden`), set while rules run and restored afterward. Every event that a rule action raises counts one level, including the `task_created` of a recurring task that a rule completed.
+- **HMAC:** `laravel::crypt` doesn't expose its HMAC helper. Signing uses the `hmac`, `sha2`, and `hex` crates, which were already in the dependency tree. `getrandom` makes the 32-byte webhook secret, because `laravel::str` only generates alphanumeric strings.
+- **`NotificationData.actor_name` is now `Option<String>`:** due_soon notifications have no actor and store `null`, as in the PHP app.
+- **Order of checks:** POST /saved-filters, POST /exports, and POST /organizations/{o}/webhooks authorize before validating, through `#[validate(authorize(..))]`. The automation rule form is shared by store and update. Update binds the rule rather than the organization, so the form only requires a login (like `LabelForm`). Both handlers authorize before they check the rule's values against the organization. A forbidden user who sends a structurally invalid rule therefore sees validation errors instead of a 403. PUT /webhooks/{webhook} works the same way.
+- **`/notification-reads/{user_notification}`:** The route parameter is named after the model so route model binding finds `UserNotification`. The URL is unchanged.
+- **`TaskStatus`:** The task list's `open/done/all` filter moved to `models::TaskStatus`, so the export job and the list share it.
+- **Timestamps in webhook payloads:** `occurred_at` and the record's timestamps use the app's usual Timestamp serialization, not PHP's six-digit microseconds.
+- **Shared resources:** `ActivityEntry` and `NotificationEntry` in `http/resources.rs` give the activity feed, the task page, the notification list, and the dashboard one shape each.
+
+### Decisions matching the PHP app
+
+Where the contract leaves room, these follow the PHP app's choices; see NOTES-php "フェーズ3".
+
+- **Activity log:**
+  - `properties` is always an object (`{}` when a kind has none). task_moved stores column IDs.
+  - member_joined is logged on the organization alone.
+  - TaskReopened is logged but has no webhook event. CommentEdited is neither logged nor delivered.
+- **Notifications:**
+  - task_assigned goes to the new assignee unless they assigned themselves.
+  - mentioned (with `MentionedMail`) covers the mentions of new comments and the new mentions of edits. Its actor is the comment's author.
+  - commented goes to watchers other than the author and the mentioned members, and sends no email.
+  - The excerpt is the first 100 characters, followed by `...` when the body was cut.
+  - The list puts unread notifications first, then sorts by created_at desc and id desc. Marking a read notification read again keeps its read_at. An unknown or someone else's ID returns 404.
+- **Saved filters:**
+  - `{}` is allowed. Unknown keys give a `filters` error.
+  - Values must be strings of at most 200 characters (`filters.<key>`). Null values aren't stored.
+  - Saving needs "view project", so it works on archived projects too.
+- **Time report:**
+  - Both ends of the period count: 366 days is allowed, 367 gives a `to` error.
+  - The `null` label row only appears when there is unlabelled time. Ties are broken by ID, and the `null` label sorts last.
+  - Every week that overlaps the period is listed.
+- **Export:**
+  - The status defaults to all.
+  - Rows include subtasks, by number. Fields are quoted only when needed, and lines end with `\n`.
+  - completed_at is written as `YYYY-MM-DDTHH:MM:SSZ`. Labels are sorted by name and joined with `;`.
+  - There's no download endpoint, so `ExportReadyMail` attaches the file from the `local` disk.
+- **Automation rules:**
+  - The page lists every project in the organization, private and archived ones included, and every member, guests included.
+  - `enabled` defaults to true on create and keeps its value on update.
+  - Values are checked only for is/is_not conditions. is_set/is_not_set store `null`.
+  - With an invalid project, only the `project_id` error is reported; label and column values aren't checked.
+  - IDs are stored as numbers, and priorities and comments as strings. Comments are trimmed and must be 1–1000 characters.
+  - At run time, each rule sees the task as the earlier rules left it.
+  - set_assignee only applies to someone who can be assigned, or to `null`. add_label and move_to_column do nothing when the label is already on the task or the task is already in the column, and skip records that are gone.
+  - move_to_column ignores the WIP limit, and moving into a done column completes the task.
+  - post_comment posts as the triggering user, through the normal comment action.
+- **Webhooks:**
+  - Task payloads carry every column plus `key`. Comments and attachments carry every column. member.joined carries the membership plus `user {id, name, email}`.
+  - The body is signed exactly as sent.
+  - Retries wait 10 s, then 60 s. Each attempt records a delivery, with `status_code: null` when the receiver couldn't be reached.
+  - Webhooks that were disabled by the time the job runs are skipped without a record, and deleted ones drop the job.
+  - The page lists webhooks by id, each with its 5 latest deliveries by attempted_at desc, then id desc.
+- **Dashboard:** Only tasks in projects the user can see are listed. Tasks are sorted by due_on with `null` last, then by id. Only `assigned` is limited (to 20). Organizations are sorted by name, ignoring case.
+- **Due reminders and digest:**
+  - "Tomorrow" is in the assignee's timezone. Archived projects are skipped, and due_soon rules run as the assignee.
+  - The digest covers last Monday–Sunday in UTC, with projects sorted by minutes desc, then name.
+
+### Known differences from the PHP app
+
+- **Time report dates:** The Rust query extractor is lenient. A malformed `from` or `to` falls back to its default instead of giving a validation error, as in PHP. The range checks (`to` before `from`, more than 366 days) give the same `to` error.
+- **Duplicate webhook events:** These give an `events` error (the `distinct` rule) rather than PHP's `events.N`. Unknown event names give `events.N` in both apps.

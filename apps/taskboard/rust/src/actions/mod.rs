@@ -1,4 +1,5 @@
 pub mod attachments;
+pub mod automation;
 pub mod columns;
 pub mod comments;
 pub mod invitations;

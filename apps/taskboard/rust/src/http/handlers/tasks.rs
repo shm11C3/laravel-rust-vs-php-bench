@@ -14,10 +14,10 @@ use serde::Serialize;
 
 use crate::actions;
 use crate::http::handlers::projects;
-use crate::http::resources::{TaskDetail, TaskRef, TaskSummary};
+use crate::http::resources::{ActivityEntry, TaskDetail, TaskSummary};
 use crate::models::{
-    Activity, ActivityKind, Attachment, ChecklistItem, Column, Comment, Label, LabelRef, Priority, Project,
-    ProjectPolicy, Recurrence, Task, TimeEntry, User, UserRef, Watcher,
+    Activity, Attachment, ChecklistItem, Column, Comment, Label, LabelRef, Priority, Project, ProjectPolicy,
+    Recurrence, Task, TimeEntry, User, UserRef, Watcher,
 };
 
 const ACTIVITY_LIMIT: u64 = 20;
@@ -57,16 +57,6 @@ struct AttachmentRow {
     user: UserRef,
     created_at: Timestamp,
     can_delete: bool,
-}
-
-#[derive(Serialize)]
-struct ActivityRow {
-    id: i64,
-    kind: ActivityKind,
-    properties: serde_json::Value,
-    created_at: Timestamp,
-    user: UserRef,
-    task: TaskRef,
 }
 
 #[derive(Serialize)]
@@ -269,10 +259,10 @@ async fn attachment_rows(task: &Task, access: &ContributionAccess) -> laravel::R
         .collect())
 }
 
-async fn activity_rows(task: &Task, project: &Project) -> laravel::Result<Vec<ActivityRow>> {
+async fn activity_rows(task: &Task, project: &Project) -> laravel::Result<Vec<ActivityEntry>> {
     let activities = Activity::query()
         .filter(Activity::task_id.eq(task.id))
-        .with(Activity::user)
+        .with((Activity::user, Activity::task))
         .order_by(Activity::created_at.desc())
         .order_by(Activity::id.desc())
         .limit(ACTIVITY_LIMIT)
@@ -280,14 +270,7 @@ async fn activity_rows(task: &Task, project: &Project) -> laravel::Result<Vec<Ac
         .await?;
 
     Ok(activities
-        .into_iter()
-        .map(|activity| ActivityRow {
-            user: UserRef::from(&*activity.user),
-            task: TaskRef::new(task, project),
-            id: activity.id,
-            kind: activity.kind,
-            properties: activity.properties,
-            created_at: activity.created_at,
-        })
+        .iter()
+        .map(|activity| ActivityEntry::new(activity, project))
         .collect())
 }

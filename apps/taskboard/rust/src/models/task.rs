@@ -1,3 +1,4 @@
+use laravel::db::Condition;
 use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -25,6 +26,27 @@ pub enum Recurrence {
     Daily,
     Weekly,
     Monthly,
+}
+
+/// Which tasks a list or an export covers, by completion.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    #[default]
+    Open,
+    Done,
+    All,
+}
+
+impl TaskStatus {
+    /// The condition that keeps tasks of this status, or `None` for all of them.
+    pub fn condition(self) -> Option<Condition> {
+        match self {
+            Self::Open => Some(Task::completed_at.is_null()),
+            Self::Done => Some(Task::completed_at.is_not_null()),
+            Self::All => None,
+        }
+    }
 }
 
 #[model]

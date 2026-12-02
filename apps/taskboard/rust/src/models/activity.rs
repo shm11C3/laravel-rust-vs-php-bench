@@ -42,6 +42,27 @@ pub struct Activity {
     pub user: BelongsTo<User>,
 }
 
+impl Activity {
+    /// Logs something that happened to one of the project's tasks.
+    pub async fn record(
+        project: &Project,
+        task_id: i64,
+        user_id: i64,
+        kind: ActivityKind,
+        properties: serde_json::Value,
+    ) -> laravel::Result<Activity> {
+        create!(Activity {
+            organization_id: project.organization_id,
+            project_id: project.id,
+            task_id,
+            user_id,
+            kind,
+            properties,
+        })
+        .await
+    }
+}
+
 #[factory(Activity)]
 pub struct ActivityFactory;
 

@@ -13,7 +13,7 @@ use crate::actions::tasks::Draft;
 use crate::http::handlers::tasks;
 use crate::http::resources::TaskSummary;
 use crate::models::{
-    Column, Label, LabelRef, Priority, Project, ProjectPolicy, Recurrence, SavedFilter, Task, User, UserRef,
+    Column, Label, LabelRef, Priority, Project, ProjectPolicy, Recurrence, SavedFilter, Task, TaskStatus, User, UserRef,
 };
 use crate::support::calendar;
 
@@ -29,15 +29,6 @@ pub enum Due {
     Unscheduled,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
-#[serde(rename_all = "snake_case")]
-pub enum Status {
-    #[default]
-    Open,
-    Done,
-    All,
-}
-
 /// The task list's filters. Values that don't parse are dropped rather than failing the page.
 #[laravel::query]
 pub struct TaskFilters {
@@ -47,7 +38,7 @@ pub struct TaskFilters {
     due: Option<Due>,
     #[validate(max_length(200))]
     q: Option<String>,
-    status: Option<Status>,
+    status: Option<TaskStatus>,
 }
 
 #[laravel::input]
@@ -121,11 +112,7 @@ impl TaskFilters {
                 .map(|q| Task::title.contains(q) | Task::description.contains(q)),
         );
 
-        match self.status.unwrap_or_default() {
-            Status::Open => conditions.push(Task::completed_at.is_null()),
-            Status::Done => conditions.push(Task::completed_at.is_not_null()),
-            Status::All => {}
-        }
+        conditions.extend(self.status.unwrap_or_default().condition());
 
         conditions
     }

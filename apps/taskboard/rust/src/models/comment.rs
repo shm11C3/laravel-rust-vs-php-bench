@@ -21,6 +21,22 @@ pub struct Comment {
     pub mentions: HasMany<Mention>,
 }
 
+impl Comment {
+    const EXCERPT_LENGTH: usize = 100;
+
+    /// The body's first 100 characters, with `...` when it was cut.
+    pub fn excerpt(&self) -> String {
+        let mut chars = self.body.chars();
+        let excerpt: String = chars.by_ref().take(Self::EXCERPT_LENGTH).collect();
+
+        if chars.next().is_some() {
+            format!("{excerpt}...")
+        } else {
+            excerpt
+        }
+    }
+}
+
 #[factory(Comment)]
 pub struct CommentFactory;
 

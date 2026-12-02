@@ -1,4 +1,4 @@
-use laravel::db::Json;
+use laravel::db::{Builder, Json};
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -44,6 +44,27 @@ pub struct Webhook {
     pub organization: BelongsTo<Organization>,
     #[has_many]
     pub deliveries: HasMany<WebhookDelivery>,
+}
+
+impl Webhook {
+    pub const RECENT_DELIVERIES: u64 = 5;
+
+    /// A random 32-byte signing secret, written as hex.
+    pub fn new_secret() -> laravel::Result<String> {
+        let mut bytes = [0; 32];
+
+        getrandom::fill(&mut bytes)?;
+
+        Ok(hex::encode(bytes))
+    }
+
+    /// The organization's enabled webhooks that subscribe to `event`.
+    pub fn subscribed_to(organization_id: i64, event: WebhookEvent) -> Builder<Webhook> {
+        Webhook::query()
+            .filter(Webhook::organization_id.eq(organization_id) & Webhook::enabled.eq(true))
+            .filter(Webhook::events.json_contains(event))
+            .order_by(Webhook::id)
+    }
 }
 
 #[model]

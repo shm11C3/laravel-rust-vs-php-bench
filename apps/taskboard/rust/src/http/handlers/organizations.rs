@@ -1,6 +1,8 @@
+pub mod automation_rules;
 pub mod invitations;
 pub mod memberships;
 pub mod projects;
+pub mod webhooks;
 
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;

@@ -35,10 +35,12 @@ pub use mention::{Mention, MentionFactory};
 pub use organization::{Organization, OrganizationFactory, OrganizationPolicy, Plan};
 pub use project::{Project, ProjectFactory, ProjectPolicy, Visibility};
 pub use project_member::{ProjectMember, ProjectMemberFactory};
-pub use saved_filter::{SavedFilter, SavedFilterFactory};
-pub use task::{Priority, Recurrence, Task, TaskFactory};
+pub use saved_filter::{SavedFilter, SavedFilterFactory, SavedFilterPolicy};
+pub use task::{Priority, Recurrence, Task, TaskFactory, TaskStatus};
 pub use time_entry::{TimeEntry, TimeEntryFactory};
 pub use user::{User, UserFactory, UserRef};
-pub use user_notification::{NotificationData, NotificationKind, UserNotification, UserNotificationFactory};
+pub use user_notification::{
+    NotificationData, NotificationKind, UserNotification, UserNotificationFactory, UserNotificationPolicy,
+};
 pub use watcher::{Watcher, WatcherFactory};
 pub use webhook::{Webhook, WebhookDelivery, WebhookDeliveryFactory, WebhookEvent, WebhookFactory};
