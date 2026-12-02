@@ -41,14 +41,21 @@ class AutomationRuleController extends Controller
 
     public function store(StoreAutomationRuleRequest $request, Organization $organization): RedirectResponse
     {
-        $organization->automationRules()->create($request->rule());
+        $rule = $organization->automationRules()->create($request->rule());
+        $rule->audit('created', ['name' => $rule->name]);
 
         return redirect()->route('organizations.automation-rules.index', $organization)->with('success', 'Rule created.');
     }
 
     public function update(UpdateAutomationRuleRequest $request, AutomationRule $automationRule): RedirectResponse
     {
-        $automationRule->update($request->rule());
+        $automationRule->fill($request->rule());
+        $changes = $automationRule->pendingChanges();
+        $automationRule->save();
+
+        if ($changes !== []) {
+            $automationRule->audit('updated', ['name' => $automationRule->name, ...$changes]);
+        }
 
         return redirect()->route('organizations.automation-rules.index', $automationRule->organization_id)->with('success', 'Rule updated.');
     }
@@ -58,6 +65,7 @@ class AutomationRuleController extends Controller
         Gate::authorize('delete', $automationRule);
 
         $automationRule->delete();
+        $automationRule->audit('deleted', ['name' => $automationRule->name]);
 
         return redirect()->route('organizations.automation-rules.index', $automationRule->organization_id)->with('success', 'Rule deleted.');
     }

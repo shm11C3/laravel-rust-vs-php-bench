@@ -3,13 +3,20 @@
 namespace App\Http\Requests;
 
 use App\Models\Invitation;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Validator;
 
 class StoreInvitationAcceptanceRequest extends FormRequest
 {
     private ?Invitation $invitation = null;
+
+    public function authorize(): Response
+    {
+        return Gate::inspect('accept', Invitation::class);
+    }
 
     /**
      * @return array<string, ValidationRule|array<mixed>|string>

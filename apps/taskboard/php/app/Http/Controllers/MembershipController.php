@@ -39,7 +39,12 @@ class MembershipController extends Controller
 
     public function update(UpdateMembershipRequest $request, Membership $membership): RedirectResponse
     {
+        $previousRole = $membership->role;
         $membership->update($request->validated());
+
+        if ($membership->role !== $previousRole) {
+            $membership->audit('role_changed', ['role' => [$previousRole, $membership->role], 'user_id' => $membership->user_id]);
+        }
 
         return redirect()
             ->route('organizations.memberships.index', $membership->organization_id)
@@ -56,7 +61,10 @@ class MembershipController extends Controller
             ]);
         }
 
-        DB::transaction(fn () => $membership->revoke());
+        DB::transaction(function () use ($membership) {
+            $membership->revoke();
+            $membership->audit('removed', ['user_id' => $membership->user_id, 'role' => $membership->role]);
+        });
 
         if ($membership->user_id === $request->user()->id) {
             return redirect()->route('organizations.index')->with('success', 'You left the organization.');

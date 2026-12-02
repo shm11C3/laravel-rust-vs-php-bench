@@ -3,13 +3,20 @@
 use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\EmailVerificationNotificationController;
+use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Http\Controllers\AutomationRuleController;
 use App\Http\Controllers\ChecklistItemController;
 use App\Http\Controllers\ColumnController;
 use App\Http\Controllers\ColumnPositionController;
 use App\Http\Controllers\CommentController;
+use App\Http\Controllers\CustomFieldController;
+use App\Http\Controllers\CycleTimeReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\ImportController;
@@ -22,6 +29,8 @@ use App\Http\Controllers\MilestoneController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationReadController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProfilePasswordController;
 use App\Http\Controllers\ProjectArchiveController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectMemberController;
@@ -31,6 +40,7 @@ use App\Http\Controllers\SubtaskController;
 use App\Http\Controllers\TaskAssignmentController;
 use App\Http\Controllers\TaskCompletionController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TaskCustomFieldController;
 use App\Http\Controllers\TaskDependencyController;
 use App\Http\Controllers\TaskLabelController;
 use App\Http\Controllers\TaskMoveController;
@@ -40,6 +50,7 @@ use App\Http\Controllers\TemplateTaskController;
 use App\Http\Controllers\TimeEntryController;
 use App\Http\Controllers\TimeReportController;
 use App\Http\Controllers\WebhookController;
+use App\Http\Controllers\WorkloadReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -49,12 +60,23 @@ Route::middleware('guest')->group(function () {
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
     Route::get('register', [RegisteredUserController::class, 'create'])->name('register');
     Route::post('register', [RegisteredUserController::class, 'store']);
+    Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
+    Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])->name('password.email');
+    Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
+    Route::post('reset-password', [NewPasswordController::class, 'store'])->name('password.store');
 });
 
 Route::middleware('auth')->group(function () {
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::put('profile/password', [ProfilePasswordController::class, 'update'])->name('profile.password.update');
+    Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])->name('verification.send');
+    Route::get('email/verify/{id}/{hash}', VerifyEmailController::class)->middleware('signed')->name('verification.verify');
 
     Route::resource('organizations', OrganizationController::class);
     Route::resource('organizations.memberships', MembershipController::class)->shallow()->only(['index', 'update', 'destroy']);
@@ -116,4 +138,12 @@ Route::middleware('auth')->group(function () {
     Route::post('templates/{template}/tasks', [TemplateTaskController::class, 'store'])->name('templates.tasks.store');
 
     Route::get('organizations/{organization}/search', [SearchController::class, 'index'])->name('organizations.search.index');
+
+    Route::resource('projects.custom-fields', CustomFieldController::class)->shallow()->only(['index', 'store', 'update', 'destroy']);
+    Route::put('tasks/{task}/custom-fields', [TaskCustomFieldController::class, 'update'])->name('tasks.custom-fields.update');
+
+    Route::get('organizations/{organization}/audit-logs', [AuditLogController::class, 'index'])->name('organizations.audit-logs.index');
+
+    Route::get('organizations/{organization}/reports/workload', [WorkloadReportController::class, 'show'])->name('organizations.reports.workload.show');
+    Route::get('organizations/{organization}/reports/cycle-time', [CycleTimeReportController::class, 'show'])->name('organizations.reports.cycle-time.show');
 });

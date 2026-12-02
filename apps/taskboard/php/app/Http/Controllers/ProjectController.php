@@ -68,6 +68,8 @@ class ProjectController extends Controller
                 $project->members()->attach($user);
             }
 
+            $project->audit('created', $project->only(['key', 'name']));
+
             return $project;
         });
 
@@ -125,7 +127,10 @@ class ProjectController extends Controller
     {
         Gate::authorize('delete', $project);
 
-        $project->delete();
+        DB::transaction(function () use ($project) {
+            $project->delete();
+            $project->audit('deleted', $project->only(['key', 'name']));
+        });
 
         return redirect()
             ->route('organizations.projects.index', $project->organization_id)

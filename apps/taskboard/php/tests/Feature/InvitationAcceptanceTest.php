@@ -53,6 +53,20 @@ class InvitationAcceptanceTest extends TestCase
     }
 
     #[Test]
+    public function unverified_users_cannot_accept_invitations(): void
+    {
+        $user = User::factory()->unverified()->create(['email' => 'new@example.com']);
+        $invitation = Invitation::factory()->for($this->organization)->create(['email' => 'new@example.com']);
+
+        $this->actingAs($user)
+            ->post('/invitation-acceptances', ['token' => $invitation->token])
+            ->assertForbidden();
+
+        $this->assertNull($user->roleIn($this->organization));
+        $this->assertNull($invitation->fresh()->accepted_at);
+    }
+
+    #[Test]
     public function the_token_is_required(): void
     {
         $this->actingAs($this->user)

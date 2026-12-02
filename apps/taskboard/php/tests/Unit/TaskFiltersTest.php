@@ -68,6 +68,33 @@ class TaskFiltersTest extends TestCase
         $this->assertSame('none', TaskFilters::fromInput(['assignee' => 'none'])->toArray()['assignee']);
     }
 
+    #[Test]
+    public function custom_field_filters_are_echoed_as_flat_keys_in_id_order(): void
+    {
+        $filters = TaskFilters::fromInput([
+            'status' => 'all',
+            'cf' => ['12' => ' Acme ', '3' => 'M', 'x' => 'y', '4' => '', '5' => ['nested']],
+        ]);
+
+        $this->assertSame(['status' => 'all', 'cf.3' => 'M', 'cf.12' => 'Acme'], $filters->toArray());
+    }
+
+    #[Test]
+    public function custom_field_filters_must_be_a_map(): void
+    {
+        $this->assertSame([], TaskFilters::fromInput(['cf' => 'Acme'])->toArray());
+    }
+
+    #[Test]
+    public function saved_filters_may_use_the_list_keys_and_custom_field_keys(): void
+    {
+        $this->assertTrue(TaskFilters::isKey('assignee'));
+        $this->assertTrue(TaskFilters::isKey('cf.12'));
+        $this->assertFalse(TaskFilters::isKey('cf.'));
+        $this->assertFalse(TaskFilters::isKey('cf.x'));
+        $this->assertFalse(TaskFilters::isKey('page'));
+    }
+
     /**
      * @return array<string, array{string, string}>
      */

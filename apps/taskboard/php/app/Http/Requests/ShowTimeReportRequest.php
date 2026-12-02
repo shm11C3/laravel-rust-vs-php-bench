@@ -47,8 +47,8 @@ class ShowTimeReportRequest extends FormRequest
 
                 if ($this->to()->lt($this->from())) {
                     $validator->errors()->add('to', 'The end date must not be before the start date.');
-                } elseif ($this->from()->diffInDays($this->to()) + 1 > self::MAX_DAYS) {
-                    $validator->errors()->add('to', 'The period cannot be longer than '.self::MAX_DAYS.' days.');
+                } elseif ($this->from()->diffInDays($this->to()) + 1 > static::MAX_DAYS) {
+                    $validator->errors()->add('to', 'The period cannot be longer than '.static::MAX_DAYS.' days.');
                 }
             },
         ];
@@ -58,7 +58,7 @@ class ShowTimeReportRequest extends FormRequest
     {
         $from = $this->query('from');
 
-        return is_string($from) ? CarbonImmutable::parse($from) : $this->to()->subDays(self::DEFAULT_DAYS - 1);
+        return is_string($from) ? CarbonImmutable::parse($from) : $this->to()->subDays(static::DEFAULT_DAYS - 1);
     }
 
     public function to(): CarbonImmutable

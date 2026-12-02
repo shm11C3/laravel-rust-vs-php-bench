@@ -25,10 +25,12 @@ class WebhookController extends Controller
 
     public function store(StoreWebhookRequest $request, Organization $organization): RedirectResponse
     {
-        $organization->webhooks()->create([
+        $webhook = $organization->webhooks()->create([
             ...$request->safe()->only(['url', 'events', 'enabled']),
             'secret' => Webhook::generateSecret(),
         ]);
+
+        $webhook->audit('created', ['url' => $webhook->url]);
 
         return redirect()->route('organizations.webhooks.index', $organization)->with('success', 'Webhook created.');
     }
@@ -36,12 +38,21 @@ class WebhookController extends Controller
     public function update(UpdateWebhookRequest $request, Webhook $webhook): RedirectResponse
     {
         $webhook->fill($request->safe()->only(['url', 'events', 'enabled']));
+        $changes = $webhook->pendingChanges();
 
-        if ($request->boolean('rotate_secret')) {
+        if ($rotate = $request->boolean('rotate_secret')) {
             $webhook->secret = Webhook::generateSecret();
         }
 
         $webhook->save();
+
+        if ($changes !== []) {
+            $webhook->audit('updated', ['url' => $webhook->url, ...$changes]);
+        }
+
+        if ($rotate) {
+            $webhook->audit('secret_rotated', ['url' => $webhook->url]);
+        }
 
         return redirect()->route('organizations.webhooks.index', $webhook->organization_id)->with('success', 'Webhook updated.');
     }
@@ -51,6 +62,7 @@ class WebhookController extends Controller
         Gate::authorize('delete', $webhook);
 
         $webhook->delete();
+        $webhook->audit('deleted', ['url' => $webhook->url]);
 
         return redirect()->route('organizations.webhooks.index', $webhook->organization_id)->with('success', 'Webhook deleted.');
     }

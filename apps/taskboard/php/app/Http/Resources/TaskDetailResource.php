@@ -22,13 +22,14 @@ class TaskDetailResource extends TaskSummaryResource
             'description' => $this->description,
             'estimate_minutes' => $this->estimate_minutes,
             'recurrence' => $this->recurrence,
-            'reporter' => $this->reporter->toRef(),
+            'reporter' => $this->reporter?->toRef(),
             'parent' => $this->parent === null ? null : [
                 'id' => $this->parent->id,
                 'key' => $this->parent->key,
                 'title' => $this->parent->title,
             ],
             'column' => ['id' => $this->column->id, 'name' => $this->column->name],
+            'custom_fields' => $this->customFieldEntries(),
         ];
     }
 }

@@ -47,13 +47,17 @@ class InvitationController extends Controller
                 ->whereNull('accepted_at')
                 ->delete();
 
-            return $organization->invitations()->create([
+            $invitation = $organization->invitations()->create([
                 'email' => $request->validated('email'),
                 'role' => $request->validated('role'),
                 'token' => Str::random(40),
                 'invited_by_id' => $request->user()->id,
                 'expires_at' => now()->addDays(Invitation::LIFETIME_DAYS),
             ]);
+
+            $invitation->audit('created', ['email' => $invitation->email, 'role' => $invitation->role]);
+
+            return $invitation;
         });
 
         Mail::to($invitation->email)->send(new InvitationMail($invitation));
@@ -79,7 +83,10 @@ class InvitationController extends Controller
     {
         Gate::authorize('delete', $invitation);
 
-        $invitation->delete();
+        DB::transaction(function () use ($invitation) {
+            $invitation->delete();
+            $invitation->audit('revoked', ['email' => $invitation->email, 'role' => $invitation->role]);
+        });
 
         return redirect()
             ->route('organizations.invitations.index', $invitation->organization_id)

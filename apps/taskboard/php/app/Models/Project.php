@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Role;
 use App\Enums\Visibility;
+use App\Models\Concerns\Auditable;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 class Project extends Model
 {
     /** @use HasFactory<ProjectFactory> */
-    use HasFactory;
+    use Auditable, HasFactory;
 
     public const DEFAULT_COLUMNS = [
         ['name' => 'To Do', 'position' => 0, 'is_done' => false],
@@ -81,6 +82,14 @@ class Project extends Model
     public function taskTemplates(): HasMany
     {
         return $this->hasMany(TaskTemplate::class);
+    }
+
+    /**
+     * @return HasMany<CustomField, $this>
+     */
+    public function customFields(): HasMany
+    {
+        return $this->hasMany(CustomField::class)->orderBy('position')->orderBy('id');
     }
 
     /**

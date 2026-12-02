@@ -210,6 +210,40 @@ class TaskBoard
     }
 
     /**
+     * Sets or (with null) clears values of the project's custom fields, given validated values keyed by
+     * field id. The changed ones are reported by field name as TaskUpdated's custom_fields change.
+     *
+     * @param  array<array-key, string|int|float|null>  $values
+     */
+    public function setCustomFieldValues(Task $task, array $values, User $actor): void
+    {
+        $fields = $task->project->customFields()->whereKey(array_keys($values))->get();
+        $current = $task->customFieldValues()->pluck('value', 'custom_field_id');
+        $changes = [];
+
+        DB::transaction(function () use ($task, $values, $fields, $current, &$changes) {
+            foreach ($fields as $field) {
+                $before = $current[$field->id] ?? null;
+                $after = $values[$field->id] === null ? null : (string) $values[$field->id];
+
+                if ($before === $after) {
+                    continue;
+                }
+
+                $after === null
+                    ? $task->customFieldValues()->where('custom_field_id', $field->id)->delete()
+                    : $task->customFieldValues()->updateOrCreate(['custom_field_id' => $field->id], ['value' => $after]);
+
+                $changes[$field->name] = [$before, $after];
+            }
+        });
+
+        if ($changes !== []) {
+            TaskUpdated::dispatch($task, $actor, ['custom_fields' => $changes]);
+        }
+    }
+
+    /**
      * Deletes the task with its subtasks, closes the gaps they leave and removes their files.
      */
     public function delete(Task $task): void

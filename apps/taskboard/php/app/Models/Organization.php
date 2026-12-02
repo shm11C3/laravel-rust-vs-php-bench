@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Plan;
+use App\Models\Concerns\Auditable;
 use App\Support\PlanLimit;
 use App\Support\Slug;
 use Database\Factories\OrganizationFactory;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Organization extends Model
 {
     /** @use HasFactory<OrganizationFactory> */
-    use HasFactory;
+    use Auditable, HasFactory;
 
     /**
      * @return HasMany<Membership, $this>
@@ -65,6 +66,14 @@ class Organization extends Model
     public function automationRules(): HasMany
     {
         return $this->hasMany(AutomationRule::class);
+    }
+
+    /**
+     * @return HasMany<AuditLog, $this>
+     */
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class);
     }
 
     public static function uniqueSlugFor(string $name): string
@@ -125,6 +134,11 @@ class Organization extends Model
             'members' => $this->seatsTaken(),
             'members_limit' => $this->plan->membersLimit(),
         ];
+    }
+
+    protected function auditedOrganizationId(): int
+    {
+        return $this->id;
     }
 
     /**

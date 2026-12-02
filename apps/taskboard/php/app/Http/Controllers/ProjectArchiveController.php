@@ -15,6 +15,7 @@ class ProjectArchiveController extends Controller
 
         if (! $project->isArchived()) {
             $project->update(['archived_at' => now()]);
+            $project->audit('archived', $project->only(['key', 'name']));
         }
 
         return redirect()->route('projects.show', $project)->with('success', 'Project archived.');
@@ -27,11 +28,14 @@ class ProjectArchiveController extends Controller
     {
         Gate::authorize('archive', $project);
 
-        if ($project->isArchived() && ! $project->organization->hasRoomForProject()) {
-            throw ValidationException::withMessages(['plan' => 'Your plan\'s project limit has been reached.']);
-        }
+        if ($project->isArchived()) {
+            if (! $project->organization->hasRoomForProject()) {
+                throw ValidationException::withMessages(['plan' => 'Your plan\'s project limit has been reached.']);
+            }
 
-        $project->update(['archived_at' => null]);
+            $project->update(['archived_at' => null]);
+            $project->audit('unarchived', $project->only(['key', 'name']));
+        }
 
         return redirect()->route('projects.show', $project)->with('success', 'Project restored.');
     }

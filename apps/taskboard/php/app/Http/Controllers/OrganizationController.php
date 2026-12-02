@@ -33,6 +33,8 @@ class OrganizationController extends Controller
 
     public function create(): Response
     {
+        Gate::authorize('create', Organization::class);
+
         return Inertia::render('Organizations/Create');
     }
 
@@ -87,7 +89,13 @@ class OrganizationController extends Controller
 
     public function update(UpdateOrganizationRequest $request, Organization $organization): RedirectResponse
     {
-        $organization->update($request->validated());
+        $organization->fill($request->validated());
+        $changes = $organization->pendingChanges();
+        $organization->save();
+
+        if ($changes !== []) {
+            $organization->audit('updated', $changes);
+        }
 
         return redirect()->route('organizations.show', $organization)->with('success', 'Organization updated.');
     }

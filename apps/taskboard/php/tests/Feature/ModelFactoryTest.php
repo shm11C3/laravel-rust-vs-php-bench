@@ -25,7 +25,8 @@ class ModelFactoryTest extends TestCase
             Models\Attachment::class, Models\TimeEntry::class, Models\Watcher::class, Models\Activity::class,
             Models\UserNotification::class, Models\SavedFilter::class, Models\AutomationRule::class,
             Webhook::class, Models\WebhookDelivery::class, Models\Milestone::class, Models\TaskDependency::class,
-            Models\ApiToken::class, Models\TaskTemplate::class,
+            Models\ApiToken::class, Models\TaskTemplate::class, Models\CustomField::class, Models\CustomFieldValue::class,
+            Models\AuditLog::class,
         ])->mapWithKeys(fn (string $class) => [class_basename($class) => [$class]])->all();
     }
 

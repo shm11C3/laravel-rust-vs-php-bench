@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Mail\VerifyEmailMail;
 use App\Models\User;
 use App\Models\UserNotification;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -79,6 +81,8 @@ class AuthTest extends TestCase
     #[Test]
     public function users_can_register(): void
     {
+        Mail::fake();
+
         $this->post('/register', [
             'name' => 'Ada Lovelace',
             'email' => 'ada@example.com',
@@ -89,7 +93,9 @@ class AuthTest extends TestCase
 
         $user = User::firstWhere('email', 'ada@example.com');
         $this->assertSame('Asia/Tokyo', $user->timezone);
+        $this->assertNull($user->email_verified_at);
         $this->assertAuthenticatedAs($user);
+        Mail::assertSent(VerifyEmailMail::class, fn (VerifyEmailMail $mail) => $mail->hasTo('ada@example.com'));
     }
 
     #[Test]
@@ -153,6 +159,7 @@ class AuthTest extends TestCase
                 'name' => $user->name,
                 'email' => $user->email,
                 'timezone' => 'Europe/Paris',
+                'email_verified_at' => $user->email_verified_at->toJSON(),
             ])
             ->where('flash.success', null)
             ->where('unread_notifications', 2));

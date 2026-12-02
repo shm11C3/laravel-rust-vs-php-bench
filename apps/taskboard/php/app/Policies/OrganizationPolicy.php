@@ -17,7 +17,25 @@ class OrganizationPolicy
         return $this->requireRole($user, $organization);
     }
 
+    /**
+     * Creating an organization needs a verified email address.
+     */
+    public function create(User $user): Response
+    {
+        return $user->hasVerifiedEmail() ? Response::allow() : Response::deny('Verify your email address first.');
+    }
+
     public function update(User $user, Organization $organization): Response
+    {
+        return $this->requireRole($user, $organization, Role::Admin);
+    }
+
+    public function viewAuditLogs(User $user, Organization $organization): Response
+    {
+        return $this->requireRole($user, $organization, Role::Admin);
+    }
+
+    public function viewReports(User $user, Organization $organization): Response
     {
         return $this->requireRole($user, $organization, Role::Admin);
     }

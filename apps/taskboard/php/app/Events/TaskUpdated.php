@@ -13,7 +13,8 @@ class TaskUpdated implements ShouldDispatchAfterCommit
     use Dispatchable, SerializesModels;
 
     /**
-     * @param  array<string, array{mixed, mixed}>  $changes  field => [before, after]
+     * @param  array<string, array<array-key, mixed>>  $changes  field => [before, after], and for custom fields
+     *                                                           custom_fields => [field name => [before, after]]
      */
     public function __construct(public Task $task, public User $actor, public array $changes) {}
 }

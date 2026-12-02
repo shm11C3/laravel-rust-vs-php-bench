@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CustomFieldKind;
 use App\Enums\Priority;
 use App\Enums\Recurrence;
 use App\Events\CommentPosted;
@@ -164,6 +165,14 @@ class Task extends Model
     }
 
     /**
+     * @return HasMany<CustomFieldValue, $this>
+     */
+    public function customFieldValues(): HasMany
+    {
+        return $this->hasMany(CustomFieldValue::class);
+    }
+
+    /**
      * @return HasMany<Activity, $this>
      */
     public function activities(): HasMany
@@ -200,7 +209,29 @@ class Task extends Model
      */
     public function loadDetail(): static
     {
-        return $this->loadSummary()->load(['reporter:id,name', 'column:id,name', 'parent.project:id,key']);
+        return $this->loadSummary()
+            ->load(['reporter:id,name', 'column:id,name', 'parent.project:id,key', 'customFieldValues'])
+            ->loadMissing('project.customFields');
+    }
+
+    /**
+     * The project's custom fields in order, each with this task's value (null when unset).
+     * Expects the relations loaded by loadDetail().
+     *
+     * @return list<array{id: int, name: string, kind: CustomFieldKind, options: list<string>|null, required: bool, value: string|null}>
+     */
+    public function customFieldEntries(): array
+    {
+        $values = $this->customFieldValues->pluck('value', 'custom_field_id');
+
+        return $this->project->customFields->map(fn (CustomField $field) => [
+            'id' => $field->id,
+            'name' => $field->name,
+            'kind' => $field->kind,
+            'options' => $field->options,
+            'required' => $field->required,
+            'value' => $values[$field->id] ?? null,
+        ])->values()->all();
     }
 
     /**

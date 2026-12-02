@@ -71,6 +71,17 @@ class OrganizationTest extends TestCase
     }
 
     #[Test]
+    public function unverified_users_cannot_create_organizations(): void
+    {
+        $user = User::factory()->unverified()->create();
+
+        $this->actingAs($user)->get('/organizations/create')->assertForbidden();
+        $this->actingAs($user)->post('/organizations', ['name' => 'Acme'])->assertForbidden();
+
+        $this->assertDatabaseCount('organizations', 0);
+    }
+
+    #[Test]
     public function duplicate_slugs_get_a_numeric_suffix(): void
     {
         $user = User::factory()->create();

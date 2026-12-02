@@ -207,3 +207,98 @@
   - 「新しい順」は created_at の降順、次に id の降順です。
   - excerpt は、本文の中で大文字小文字を区別せずに最初に見つかった位置の前40字・一致部分・後40字で、省略記号は付けません。見つからなければ先頭から 80 + q の長さの字数です。
   - LIKE の `%` `_` は文字として扱います（タスク一覧の q と同じ）。
+
+## フェーズ5
+
+- **マイグレーション:** 既存のものは変えず、`2026_12_02_000027`〜`000029` を足しました。
+  - `000027`: tasks.reporter_id を null 可にし、外部キーを `nullOnDelete` に付け替えました。アカウントを削除すると、そのユーザーが reporter のタスクは reporter が null になります（Tasks/Show・Tasks/Edit・API の `task.reporter` は null になりえます）。
+  - `000028`: custom_fields（(project_id, name) で一意、options は jsonb で null 可）と custom_field_values（(task_id, custom_field_id) で一意、どちらも `cascadeOnDelete`、value は text）。
+  - `000029`: audit_logs（organization_id は `cascadeOnDelete`、user_id は `nullOnDelete`、changes は jsonb、created_at だけで updated_at なし）。
+- **users と password_reset_tokens:** 雛形のもの（email_verified_at、password_reset_tokens の email / token / created_at）をそのまま使います。
+- **Laravel の組み込み機能:**
+  - User は `MustVerifyEmail` を実装し、`Registered` イベントに付く標準のリスナーで登録時に確認メールを送ります。User は `Notifiable` ではないので、`sendEmailVerificationNotification()` と `sendPasswordResetNotification()` を上書きして `VerifyEmailMail` と `PasswordResetMail` を送ります。
+  - パスワード再設定はパスワードブローカー（`Password::sendResetLink` / `Password::reset`）です。トークンは平文64字で、テーブルには bcrypt のハッシュだけを保存します。期限は60分です。ブローカーの再送制限（既定60秒）は契約にないので `config/auth.php` の `throttle` を0にしました。
+  - 確認メールの URL は `URL::temporarySignedRoute('verification.verify', 60分, {id, hash: sha1(email)})` です。`signed` ミドルウェアと `EmailVerificationRequest`（id がログイン中のユーザーと一致し、hash がメールの sha1 と一致）で検証し、どちらかが違えば 403 です。期限切れも 403 です。
+  - `current_password` は Laravel の `current_password` ルール（web ガード）です。
+- **イベント:** パスワードを再設定したら `PasswordReset`、確認したら `Verified` を起こします（Laravel 標準。リスナーはありません）。
+
+### 契約があいまいな点の解釈
+
+- **プロフィール:**
+  - `timezones` は PHP の `DateTimeZone::listIdentifiers()`（ALL、アルファベット順、`UTC` を含む）です。PUT /profile の timezone もこの一覧で検証します（`timezone:all` ルール）。
+  - email は255字以内も検証します（列の長さ）。email の変更は文字列の完全一致で判定するので、大文字小文字だけの変更でも未確認に戻り、確認メールを送ります。メールは新しいアドレスに送ります。
+  - パスワードの規則は登録と同じ `Password::defaults()`（8字以上）+ confirmed です。
+  - PUT /profile と PUT /profile/password の成功時は /profile へ `flash.success` 付きでリダイレクトします。
+- **アカウントの削除:**
+  - まず password を検証し（違えば `password` エラー）、正しければ唯一の owner かを見ます（`account` エラー）。両方がそろって初めて削除します。
+  - 「唯一の owner」は、自分が owner で、ほかに owner がいない組織が1つでもあることです。
+  - 削除の手順: ログアウト → メンバーシップを外す（各組織の private プロジェクトの ProjectMember も外す。監査ログは書きません）→ 担当タスクの assignee_id を null（TaskAssigned などのイベントは起こしません）→ ユーザーを削除 → セッションを無効にして /login へ。
+  - ユーザーの削除に伴う外部キーの挙動はスキーマのままです。reporter とプロジェクトのリードは null、コメント・添付・作業時間・活動ログ・通知・保存フィルタ・ウォッチ・API トークン・送った招待は一緒に削除されます。監査ログの user_id は null になります。
+- **パスワード再設定:**
+  - POST /forgot-password は、アドレスが存在してもしなくても /forgot-password へ同じ `flash.success` でリダイレクトします。
+  - `Auth/ResetPassword` の `email` は、クエリに email がなければ空文字です。
+  - POST /reset-password: token・email・password（8字以上、confirmed）の入力エラーはそれぞれの項目に出します。ユーザーがいない、トークンが違う、期限切れは、どれも `email` エラーです。成功すると remember_token を作り直し、トークンを削除し、/login へ `flash.success` 付きでリダイレクトします（自動ではログインしません）。
+  - 4つのルートは `guest` ミドルウェアなので、ログイン中は /dashboard へリダイレクトします。
+- **メール確認:**
+  - POST /email/verification-notification は直前のページへ戻ります。すでに確認済みならメールを送らず、`flash.success` だけを返します。再送の回数制限はありません。
+  - GET /email/verify/{id}/{hash} は未ログインなら /login です。確認済みのユーザーが開いても /dashboard へリダイレクトします（email_verified_at は変えません）。
+  - 未確認のユーザーは、組織の作成ページ（GET /organizations/create）も 403 です（POST /organizations と同じポリシー）。招待の承諾は入力の検証より前に 403 です。招待ページ（GET /invitations/{token}）は表示します。
+  - 共有 props の `auth.user.email_verified_at` は ISO 8601 か null です。
+- **カスタムフィールド:**
+  - `fields` と `custom_fields` は position の昇順、次に id の昇順です。フィールドの JSON は全列（options は select 以外 null）です。
+  - 作成: required は任意の真偽値で既定 false（null は `required` エラー）。options は select のときだけ読みます。配列（list）で1〜50件、各要素は必須の文字列・50字以内・重複なし（大文字小文字を区別）で、要素の違反は `options.N` エラーです。select 以外では options を無視して null で保存します。
+  - 更新: name は必須です。required を省略すると今の値のままです。kind を送っても無視します。select の options の規則は作成と同じで、新しい options にない値を持つ custom_field_values を削除します（TaskUpdated は起こしません）。
+  - 削除: 値は外部キーで消えます。残りのフィールドの position を0から振り直します。
+  - 権限は「プロジェクトを管理する」で、アーカイブ済みのプロジェクトでは作成・更新・削除が 403 です。一覧はアーカイブ済みでも見られます。
+- **タスクの値（PUT /tasks/{task}/custom-fields）:**
+  - `values` は必須のオブジェクトです（ない・オブジェクトでない場合は `values` エラー）。空のオブジェクトは何もしません。
+  - キーがそのプロジェクトのフィールドでなければ `values.{id}` エラーです。
+  - 空文字は null（値の削除）として扱います。null は required なら `values.{id}` エラー、そうでなければ値の行を削除します。
+  - 型の検証（`CustomFieldKind::problemWith`）:
+    - text: 文字列・500字以内（コードポイント）。前後の空白は除きません。
+    - number: JSON の整数か、有限の小数か、`^-?\d+(\.\d+)?$` の文字列です。真偽値・指数表記・`1.` は不可です。保存は PHP の文字列変換で、JSON の 12.5 は `"12.5"`、2.0 は `"2"`、文字列 `"3.50"` はそのまま `"3.50"` です。
+    - date: `YYYY-MM-DD` の実在する日付です。
+    - select: options のどれかと完全一致（大文字小文字を区別）する文字列です。
+  - エラーは1つのフィールドにつき1件です。エラーがあれば何も保存しません。
+  - 変わったフィールドだけ（保存済みの文字列と比べて）TaskUpdated の changes に `{custom_fields: {名前: [前, 後]}}` で入れます。前後は保存した文字列か null で、フィールドの position 順です。何も変わらなければ TaskUpdated を起こしません。この変更はほかの項目と混ざりません。
+  - 成功時は /tasks/{t} へ `flash.success` 付きでリダイレクトします。
+- **Tasks/Show・API:** `custom_fields: [{id, name, kind, options, required, value}]` を、トップレベルの props と `task.custom_fields`（TaskDetailResource）の両方に入れます。そのため Tasks/Edit の task、API の GET と PATCH の応答にも入ります。
+- **一覧の絞り込み:**
+  - `cf` がオブジェクトのときだけ読みます。キーが数字だけで、値が前後の空白を除いて空でない文字列（スカラー）のものを使います。フィールドがそのプロジェクトのものかは確かめません（違えば一致しないだけです）。
+  - 一致は保存した文字列との完全一致（大文字小文字を区別）です。
+  - `filters` には、ほかのキーの後に `"cf.{ID}"` を ID の昇順で入れます。API の一覧も同じフィルタを使います。
+  - Tasks/Index の `custom_fields` は position 順の {id, name, kind, options} です。
+  - 保存フィルタのキーは、6つのキーと `^cf\.\d+$` です。それ以外のキーがあれば `filters` エラーです。値の検証は今までどおりで、違反は `filters.cf.{ID}` エラーです。
+- **監査ログ:**
+  - 記録は、それぞれの操作を行うコントローラが、操作と同じトランザクションの中で明示的に呼びます（モデルイベントは使いません）。ファクトリやシーダー、ジョブでの変更は記録しません。
+  - user_id はログイン中のユーザー、ip_address は `$request->ip()`（テストでは 127.0.0.1）です。
+  - 何も変わらなかった操作は記録しません。
+    - organization.updated / webhook.updated / automation_rule.updated は、変わった項目があるときだけです。
+    - membership.role_changed は役割が変わったときだけです。
+    - project.archived はアーカイブ済みでなかったときだけ、project.unarchived はアーカイブ済みだったときだけです。
+  - changes:
+    - organization.updated は `{項目: [前, 後]}`（name、plan）です。
+    - membership.role_changed は `{role: [前, 後], user_id}`、membership.removed は `{user_id, role}`（削除前の役割）です。本人が抜けた場合も記録します。
+    - invitation.created / revoked は `{email, role}` です。同じメールの未承諾の招待を置き換えても revoked は記録しません。
+    - project.* は `{key, name}` です。
+    - webhook.created / deleted / secret_rotated は `{url}`（その時点の URL）です。webhook.updated は `{url: 更新後の URL, 変わった項目: [前, 後]}` で、url 自体が変わったときは `url: [前, 後]` になります。対象は url、events、enabled で、secret は入れません。rotate_secret が true のときは webhook.secret_rotated を別に記録します（ほかの項目も変われば updated と secret_rotated の2件、この順です）。
+    - automation_rule.created / deleted は `{name}`、updated は `{name: 更新後の名前, 変わった項目: [前, 後]}` で、name が変わったときは `name: [前, 後]` です。対象は project_id、name、trigger、conditions、actions、enabled です。
+    - 列挙値は小文字の文字列、配列はそのままです。PostgreSQL の jsonb なのでキーの順は保存時に並べ替わります。
+  - アカウントの削除、招待の承諾、組織の削除は記録しません（一覧にない操作です）。
+  - 一覧の並びは created_at の降順、次に id の降順で、30件ずつです。`changes` は常にオブジェクトです。
+  - `filters` は常に `{action, user}` の2つのキーを持ちます。action は一覧にある値なら文字列、それ以外は null です。user は数字だけの文字列なら整数、それ以外は null です。無効な値は無視します（エラーにしません）。user はメンバーでなくてもかまいません。
+  - `actions` は契約の表の順の16個です。
+- **ワークロード:**
+  - 対象は組織の owner・admin・member 全員で、担当がなくても行を出します。
+  - 数えるタスクは、組織のアーカイブされていないプロジェクトの未完了のタスクです（サブタスクを含み、private も含みます）。
+  - overdue は due_on < 担当者の timezone の今日です。unassigned の overdue は閲覧者の timezone の今日を使います。guest や組織外のユーザーが担当しているタスクは、どの行にも unassigned にも数えません。
+  - estimate_minutes は null を0として足します。
+  - 行の並びは open_tasks の降順、次に名前の昇順（バイト順）、次に user id の昇順です。行の projects は未完了の担当タスクがあるプロジェクトだけで、名前の昇順（バイト順）、次に id の昇順です。
+- **サイクルタイム:**
+  - from / to は作業時間レポートと同じ規則です（`YYYY-MM-DD` のみ、片方だけなら to の既定は閲覧者の timezone の今日、from の既定は to の83日前、両端を含めて366日まで、超えるか to < from なら `to` エラー、形式の違反は `from` / `to` エラー）。
+  - project_id は null 可の整数で、組織のプロジェクト（アーカイブ済みや private も可）でなければ `project_id` エラーです。省略・空なら全プロジェクトです。
+  - 対象は組織のプロジェクト（アーカイブ済みを含む）のタスク（サブタスクを含む）で、completed_at の UTC の日付が from〜to のものです。
+  - 各タスクの時間は (completed_at − created_at) の秒数 / 3600 を小数第1位で四捨五入したものです。平均・中央値・p90 はこの丸めた値から計算し、平均も小数第1位で四捨五入します。中央値は ceil(0.5×n) 番目（偶数なら下側）、p90 は ceil(0.9×n) 番目です。
+  - weeks は期間と重なる週の月曜日をすべて出します（最初の week_start は from より前のことがあります）。0件の週と、0件のときの overall は completed 0、ほかは null です。
+  - `projects` は組織の全プロジェクト（アーカイブ済み・private を含む）の {id, key, name} で名前順です。`project_id` の prop は整数か null です。
+- **権限:** 監査ログとレポートは OrganizationPolicy の `viewAuditLogs` / `viewReports`（admin 以上）です。メンバーは 403、組織外は 404 です。

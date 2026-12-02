@@ -49,6 +49,7 @@ class TaskController extends Controller
             'members' => $this->members($project),
             'labels' => $this->labels($project),
             'saved_filters' => $project->savedFilters()->whereBelongsTo($request->user())->orderBy('name')->get(),
+            'custom_fields' => $project->customFields()->get(['id', 'name', 'kind', 'options']),
         ]);
     }
 
@@ -115,6 +116,7 @@ class TaskController extends Controller
                 ->map(fn (TaskDependency $dependency) => $this->dependency($dependency, $dependency->blocker)),
             'blocking' => $task->dependents()->with('task.project:id,key')->orderBy('id')->get()
                 ->map(fn (TaskDependency $dependency) => $this->dependency($dependency, $dependency->task)),
+            'custom_fields' => $task->customFieldEntries(),
             'activities' => ActivityResource::collection(
                 $task->activities()->with('user:id,name')->latest()->latest('id')->limit(20)->get(),
             )->resolve($request),

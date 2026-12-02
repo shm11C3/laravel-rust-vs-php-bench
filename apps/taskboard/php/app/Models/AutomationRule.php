@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AutomationTrigger;
+use App\Models\Concerns\Auditable;
 use Database\Factories\AutomationRuleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AutomationRule extends Model
 {
     /** @use HasFactory<AutomationRuleFactory> */
-    use HasFactory;
+    use Auditable, HasFactory;
 
     /**
      * @return BelongsTo<Organization, $this>

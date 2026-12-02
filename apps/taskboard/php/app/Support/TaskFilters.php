@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * The task list query string (also what saved filters store). Unknown keys and
  * invalid values are dropped rather than rejected, so a stale URL still works.
+ * Custom field filters arrive as cf[ID]=value and are echoed as flat "cf.ID" keys.
  */
 final class TaskFilters
 {
@@ -20,6 +21,8 @@ final class TaskFilters
     public const DUE = ['overdue', 'today', 'week', 'none'];
 
     public const STATUSES = ['open', 'done', 'all'];
+
+    public const CUSTOM_FIELD_PREFIX = 'cf.';
 
     /**
      * @param  array<string, string>  $values
@@ -31,6 +34,7 @@ final class TaskFilters
      */
     public static function fromInput(array $input): self
     {
+        $customFields = $input['cf'] ?? null;
         $input = array_map(
             fn ($value) => is_scalar($value) ? trim((string) $value) : '',
             array_intersect_key($input, array_flip(self::KEYS)),
@@ -45,7 +49,15 @@ final class TaskFilters
             'status' => in_array($input['status'] ?? '', self::STATUSES, true) ? $input['status'] : null,
         ], fn (?string $value) => $value !== null);
 
-        return new self($values);
+        return new self([...$values, ...self::customFields($customFields)]);
+    }
+
+    /**
+     * Whether a saved filter may store the key.
+     */
+    public static function isKey(string $key): bool
+    {
+        return in_array($key, self::KEYS, true) || preg_match('/^cf\.\d+$/', $key) === 1;
     }
 
     /**
@@ -79,6 +91,7 @@ final class TaskFilters
             ->when($this->values['q'] ?? null, fn (Builder $query, string $term) => $query->where(fn (Builder $query) => $query
                 ->whereLike('title', '%'.self::escapeLike($term).'%', caseSensitive: false)
                 ->orWhereLike('description', '%'.self::escapeLike($term).'%', caseSensitive: false)))
+            ->tap(fn (Builder $query) => $this->applyCustomFields($query))
             ->when($this->values['status'] ?? 'open', fn (Builder $query, string $status) => match ($status) {
                 'open' => $query->whereNull('completed_at'),
                 'done' => $query->whereNotNull('completed_at'),
@@ -106,6 +119,44 @@ final class TaskFilters
             'week' => $query->whereBetween('due_on', [$today->toDateString(), self::endOfWeek($today)->toDateString()]),
             default => $query->whereNull('due_on'),
         };
+    }
+
+    /**
+     * @param  Builder<Task>  $query
+     */
+    private function applyCustomFields(Builder $query): void
+    {
+        foreach ($this->values as $key => $value) {
+            if (str_starts_with($key, self::CUSTOM_FIELD_PREFIX)) {
+                $query->whereHas('customFieldValues', fn (Builder $query) => $query
+                    ->where('custom_field_id', (int) substr($key, strlen(self::CUSTOM_FIELD_PREFIX)))
+                    ->where('value', $value));
+            }
+        }
+    }
+
+    /**
+     * Non-empty scalar values keyed by numeric field id, in id order.
+     *
+     * @return array<string, string>
+     */
+    private static function customFields(mixed $input): array
+    {
+        if (! is_array($input)) {
+            return [];
+        }
+
+        ksort($input);
+        $filters = [];
+        foreach ($input as $id => $value) {
+            $value = is_scalar($value) ? trim((string) $value) : '';
+
+            if (ctype_digit((string) $id) && $value !== '') {
+                $filters[self::CUSTOM_FIELD_PREFIX.(int) $id] = $value;
+            }
+        }
+
+        return $filters;
     }
 
     private static function assignee(string $value): ?string
