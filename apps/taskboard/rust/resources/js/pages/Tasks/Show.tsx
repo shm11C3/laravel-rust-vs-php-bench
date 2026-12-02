@@ -26,6 +26,7 @@ import type {
     ColumnRef,
     Comment,
     LabelRef,
+    TaskCustomField,
     MilestoneRef,
     ProjectRef,
     TaskDependency,
@@ -52,13 +53,14 @@ interface Props {
     milestones?: MilestoneRef[];
     blocked_by?: TaskDependency[];
     blocking?: TaskDependency[];
+    custom_fields?: TaskCustomField[];
 }
 
 const options = { preserveScroll: true };
 
 export default function TasksShow(props: Props) {
     const { task, project, can, columns, members } = props;
-    const { milestones = [], blocked_by = [], blocking = [] } = props;
+    const { milestones = [], blocked_by = [], blocking = [], custom_fields = [] } = props;
     const archived = project.archived_at !== null;
     const writable = can.update && !archived;
     const commentable = can.comment && !archived;
@@ -159,6 +161,14 @@ export default function TasksShow(props: Props) {
                         writable={writable}
                     />
                     <TaskLabels taskId={task.id} current={task.labels} labels={props.labels} writable={writable} />
+                    {custom_fields.length > 0 && (
+                        <CustomFields
+                            key={custom_fields.map((field) => `${field.id}:${fieldText(field.value)}`).join('|')}
+                            taskId={task.id}
+                            fields={custom_fields}
+                            writable={writable}
+                        />
+                    )}
                     <Card
                         title="Time"
                         actions={
@@ -327,8 +337,110 @@ function Details({ task, columns, members, milestones, writable }: DetailsProps)
                     {task.estimate_minutes !== null ? formatMinutes(task.estimate_minutes) : '—'}
                 </Row>
                 <Row label="Repeats">{task.recurrence === 'none' ? 'No' : humanize(task.recurrence)}</Row>
-                <Row label="Reporter">{task.reporter.name}</Row>
+                <Row label="Reporter">{task.reporter?.name ?? '—'}</Row>
             </dl>
+        </Card>
+    );
+}
+
+const fieldText = (value: TaskCustomField['value']) => (value === null ? '' : String(value));
+
+/** Typed JSON for one field: numbers as numbers, an emptied input as null. */
+function customFieldValue(field: TaskCustomField, text: string): string | number | null {
+    const trimmed = field.kind === 'text' ? text : text.trim();
+    if (trimmed === '') return null;
+    return field.kind === 'number' ? Number(trimmed) : trimmed;
+}
+
+interface CustomFieldsProps {
+    taskId: number;
+    fields: TaskCustomField[];
+    writable: boolean;
+}
+
+function CustomFields({ taskId, fields, writable }: CustomFieldsProps) {
+    const initial = Object.fromEntries(fields.map((field) => [field.id, fieldText(field.value)]));
+    const [draft, setDraft] = useState<Record<number, string>>(initial);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [processing, setProcessing] = useState(false);
+    const changed = fields.filter((field) => draft[field.id] !== initial[field.id]);
+
+    // Only edited fields travel, so an untouched empty required field does not block saving the others.
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        const values = Object.fromEntries(
+            changed.map((field) => [field.id, customFieldValue(field, draft[field.id] ?? '')]),
+        );
+        router.put(
+            `/tasks/${taskId}/custom-fields`,
+            { values },
+            {
+                ...options,
+                onStart: () => setProcessing(true),
+                onFinish: () => setProcessing(false),
+                onError: setErrors,
+                onSuccess: () => setErrors({}),
+            },
+        );
+    };
+
+    if (!writable) {
+        return (
+            <Card title="Custom fields">
+                <dl className="grid grid-cols-3 gap-2">
+                    {fields.map((field) => (
+                        <Row key={field.id} label={field.name}>
+                            {fieldText(field.value) || '—'}
+                        </Row>
+                    ))}
+                </dl>
+            </Card>
+        );
+    }
+
+    return (
+        <Card title="Custom fields">
+            <form onSubmit={submit} className="flex flex-col gap-3">
+                {fields.map((field) => {
+                    const id = `custom-field-${field.id}`;
+                    const value = draft[field.id] ?? '';
+                    const set = (next: string) => setDraft({ ...draft, [field.id]: next });
+                    return (
+                        <div key={field.id}>
+                            <label htmlFor={id} className="mb-1 block text-xs font-medium text-zinc-700">
+                                {field.name}
+                                {field.required && <span className="ml-0.5 text-red-600">*</span>}
+                            </label>
+                            {field.kind === 'select' ? (
+                                <Select id={id} value={value} onChange={(event) => set(event.target.value)}>
+                                    <option value="">—</option>
+                                    {(field.options ?? []).map((option) => (
+                                        <option key={option} value={option}>
+                                            {option}
+                                        </option>
+                                    ))}
+                                </Select>
+                            ) : (
+                                <TextInput
+                                    id={id}
+                                    type={field.kind === 'text' ? 'text' : field.kind}
+                                    step={field.kind === 'number' ? 'any' : undefined}
+                                    maxLength={field.kind === 'text' ? 500 : undefined}
+                                    value={value}
+                                    onChange={(event) => set(event.target.value)}
+                                />
+                            )}
+                            <InputError message={errors[`values.${field.id}`]} />
+                        </div>
+                    );
+                })}
+                <InputError message={errors.values} />
+                <div>
+                    <Button type="submit" size="sm" disabled={processing || changed.length === 0}>
+                        Save fields
+                    </Button>
+                </div>
+            </form>
         </Card>
     );
 }

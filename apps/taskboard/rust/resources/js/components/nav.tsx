@@ -10,6 +10,7 @@ type ProjectTab =
     | 'milestones'
     | 'templates'
     | 'labels'
+    | 'custom-fields'
     | 'members'
     | 'activities'
     | 'saved-filters'
@@ -28,6 +29,7 @@ export function ProjectNav({ project, current }: ProjectNavProps) {
         ['milestones', 'Milestones', `${base}/milestones`],
         ['templates', 'Templates', `${base}/templates`],
         ['labels', 'Labels', `${base}/labels`],
+        ['custom-fields', 'Custom fields', `${base}/custom-fields`],
         ['members', 'Members', `${base}/members`],
         ['activities', 'Activity', `${base}/activities`],
         ['saved-filters', 'Saved filters', `${base}/saved-filters`],
@@ -51,7 +53,16 @@ export function ProjectNav({ project, current }: ProjectNavProps) {
     );
 }
 
-type OrganizationTab = 'overview' | 'projects' | 'members' | 'invitations' | 'automation' | 'webhooks' | 'search';
+type OrganizationTab =
+    | 'overview'
+    | 'projects'
+    | 'members'
+    | 'invitations'
+    | 'automation'
+    | 'webhooks'
+    | 'audit-logs'
+    | 'reports'
+    | 'search';
 
 interface OrganizationNavProps {
     organization: OrganizationRef;
@@ -68,6 +79,8 @@ export function OrganizationNav({ organization, current, canManage = true }: Org
         ['invitations', 'Invitations', `${base}/invitations`, canManage],
         ['automation', 'Automation', `${base}/automation-rules`, canManage],
         ['webhooks', 'Webhooks', `${base}/webhooks`, canManage],
+        ['audit-logs', 'Audit log', `${base}/audit-logs`, canManage],
+        ['reports', 'Reports', `${base}/reports/workload`, canManage],
         ['search', 'Search', `${base}/search`, true],
     ];
 
@@ -88,5 +101,32 @@ export function OrganizationNav({ organization, current, canManage = true }: Org
                     .map(([tab, label, href]) => ({ href, label, active: tab === current }))}
             />
         </>
+    );
+}
+
+type ReportTab = 'workload' | 'cycle-time';
+
+/** Switches between the organization reports, which share the Reports tab. */
+export function ReportNav({ organizationId, current }: { organizationId: number; current: ReportTab }) {
+    const base = `/organizations/${organizationId}/reports`;
+    const reports: [ReportTab, string][] = [
+        ['workload', 'Workload'],
+        ['cycle-time', 'Cycle time'],
+    ];
+
+    return (
+        <div className="mb-4 inline-flex rounded-md border border-zinc-200 bg-white p-0.5 text-sm">
+            {reports.map(([report, label]) => (
+                <Link
+                    key={report}
+                    href={`${base}/${report}`}
+                    className={`rounded px-3 py-1 ${
+                        report === current ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                >
+                    {label}
+                </Link>
+            ))}
+        </div>
     );
 }

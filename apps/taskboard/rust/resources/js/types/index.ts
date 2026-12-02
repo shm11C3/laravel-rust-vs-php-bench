@@ -16,6 +16,8 @@ export interface AuthUser {
     name: string;
     email: string;
     timezone: string;
+    /** Null until the address is confirmed; absent from backends that predate verification. */
+    email_verified_at?: string | null;
 }
 
 export interface SharedProps {
@@ -113,7 +115,8 @@ export interface TaskDetail extends TaskSummary {
     description: string | null;
     estimate_minutes: number | null;
     recurrence: Recurrence;
-    reporter: UserRef;
+    /** Null once the reporting user deleted their account. */
+    reporter: UserRef | null;
     parent: TaskRef | null;
     column: { id: number; name: string };
 }
@@ -163,7 +166,11 @@ export interface UserNotification {
 
 export type TaskFilterKey = 'assignee' | 'label' | 'priority' | 'due' | 'q' | 'status';
 export const taskFilterKeys: TaskFilterKey[] = ['assignee', 'label', 'priority', 'due', 'q', 'status'];
-export type TaskFilters = Partial<Record<TaskFilterKey, string | number | null>>;
+/** A custom field filter key; the task list query spells it `cf[ID]`. */
+export type CustomFieldFilterKey = `cf.${number}`;
+export type TaskFilters = Partial<Record<TaskFilterKey, string | number | null>> & {
+    [key: CustomFieldFilterKey]: string | number | null | undefined;
+};
 
 export interface SavedFilter {
     id: number;
@@ -363,4 +370,65 @@ export interface SearchComment {
     task: TaskRef;
     user: UserRef;
     created_at: string;
+}
+
+export interface UserProfile {
+    id: number;
+    name: string;
+    email: string;
+    timezone: string;
+    email_verified_at: string | null;
+}
+
+export const customFieldKinds = ['text', 'number', 'date', 'select'] as const;
+export type CustomFieldKind = (typeof customFieldKinds)[number];
+
+/** What a task list needs to render a custom field filter. */
+export interface CustomFieldRef {
+    id: number;
+    name: string;
+    kind: CustomFieldKind;
+    options: string[] | null;
+}
+
+export interface CustomField extends CustomFieldRef {
+    project_id: number;
+    required: boolean;
+    position: number;
+    created_at: string;
+    updated_at: string;
+}
+
+/** A field with this task's value, as Tasks/Show sends it. Values are stored as strings. */
+export interface TaskCustomField extends CustomFieldRef {
+    required: boolean;
+    value: string | number | null;
+}
+
+export interface AuditLog {
+    id: number;
+    action: string;
+    subject_type: string;
+    subject_id: number | null;
+    changes: Record<string, unknown> | null;
+    ip_address: string | null;
+    created_at: string;
+    user: UserRef | null;
+}
+
+export interface WorkloadRow {
+    user: UserRef;
+    open_tasks: number;
+    overdue_tasks: number;
+    estimate_minutes: number;
+    estimate_formatted: string;
+    projects: (ProjectSummaryRef & { open_tasks: number })[];
+}
+
+/** Cycle time statistics in hours; null when no task was completed. */
+export interface CycleTimeStats {
+    completed: number;
+    average_hours: number | null;
+    median_hours: number | null;
+    p90_hours: number | null;
 }

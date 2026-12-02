@@ -36,11 +36,16 @@ export default function Login() {
                         onChange={(event) => form.setData('password', event.target.value)}
                     />
                 </Field>
-                <Checkbox
-                    label="Remember me"
-                    checked={form.data.remember}
-                    onChange={(event) => form.setData('remember', event.target.checked)}
-                />
+                <div className="flex items-center justify-between gap-2">
+                    <Checkbox
+                        label="Remember me"
+                        checked={form.data.remember}
+                        onChange={(event) => form.setData('remember', event.target.checked)}
+                    />
+                    <Link href="/forgot-password" className="text-sm text-zinc-600 underline hover:text-zinc-900">
+                        Forgot password?
+                    </Link>
+                </div>
                 <Button type="submit" disabled={form.processing}>
                     Log in
                 </Button>

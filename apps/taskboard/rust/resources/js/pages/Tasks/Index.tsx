@@ -7,8 +7,9 @@ import TaskFilterFields from '../../components/TaskFilterFields';
 import TaskList from '../../components/TaskList';
 import { Card, PageHeader, Pagination } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { compactFilters, filtersQuery } from '../../lib/format';
+import { compactFilters, filtersQuery, filtersToQuery } from '../../lib/format';
 import type {
+    CustomFieldRef,
     LabelRef,
     Paginated,
     Project,
@@ -26,11 +27,13 @@ interface Props {
     members: UserRef[];
     labels: LabelRef[];
     saved_filters: SavedFilter[];
+    custom_fields?: CustomFieldRef[];
 }
 
-export default function TasksIndex({ project, tasks, filters, members, labels, saved_filters }: Props) {
+export default function TasksIndex(props: Props) {
+    const { project, tasks, filters, members, labels, saved_filters, custom_fields = [] } = props;
     const base = `/projects/${project.id}/tasks`;
-    const [draft, setDraft] = useState<TaskFilters>(filters);
+    const [draft, setDraft] = useState<TaskFilters>(() => compactFilters(filters));
     const saveForm = useForm({ name: '', filters: {} as Record<string, string> });
     const exportForm = useForm({ status: 'all' as TaskStatus });
     const importForm = useForm<{ file: File | null }>({ file: null });
@@ -39,7 +42,7 @@ export default function TasksIndex({ project, tasks, filters, members, labels, s
 
     const apply = (event: FormEvent) => {
         event.preventDefault();
-        router.get(base, compactFilters(draft), { preserveState: true, preserveScroll: true });
+        router.get(base, filtersToQuery(draft), { preserveState: true, preserveScroll: true });
     };
 
     const clear = () => {
@@ -87,7 +90,13 @@ export default function TasksIndex({ project, tasks, filters, members, labels, s
 
             <Card className="mb-6">
                 <form onSubmit={apply} className="flex flex-wrap items-end gap-3">
-                    <TaskFilterFields value={draft} onChange={setDraft} members={members} labels={labels} />
+                    <TaskFilterFields
+                        value={draft}
+                        onChange={setDraft}
+                        members={members}
+                        labels={labels}
+                        customFields={custom_fields}
+                    />
                     <div className="flex gap-2">
                         <Button type="submit">Filter</Button>
                         <Button variant="ghost" onClick={clear}>
@@ -102,7 +111,7 @@ export default function TasksIndex({ project, tasks, filters, members, labels, s
                             <Link
                                 key={saved.id}
                                 href={`${base}${filtersQuery(saved.filters)}`}
-                                onSuccess={() => setDraft(saved.filters)}
+                                onSuccess={() => setDraft(compactFilters(saved.filters))}
                                 className="rounded-full border border-zinc-200 px-2.5 py-0.5 text-xs hover:bg-zinc-100"
                             >
                                 {saved.name}

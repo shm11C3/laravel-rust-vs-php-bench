@@ -1,5 +1,13 @@
 import { humanize } from '../lib/format';
-import { priorities, type LabelRef, type TaskFilterKey, type TaskFilters, type UserRef } from '../types';
+import {
+    priorities,
+    type CustomFieldFilterKey,
+    type CustomFieldRef,
+    type LabelRef,
+    type TaskFilterKey,
+    type TaskFilters,
+    type UserRef,
+} from '../types';
 import { Field, Select, TextInput } from './form';
 
 interface Props {
@@ -7,12 +15,14 @@ interface Props {
     onChange: (value: TaskFilters) => void;
     members: UserRef[];
     labels: LabelRef[];
+    customFields?: CustomFieldRef[];
 }
 
 /** The task list query fields, shared by the task list and the saved filter form. */
-export default function TaskFilterFields({ value, onChange, members, labels }: Props) {
-    const text = (key: TaskFilterKey) => (value[key] === null || value[key] === undefined ? '' : String(value[key]));
-    const set = (key: TaskFilterKey, next: string) => onChange({ ...value, [key]: next });
+export default function TaskFilterFields({ value, onChange, members, labels, customFields = [] }: Props) {
+    const text = (key: TaskFilterKey | CustomFieldFilterKey) =>
+        value[key] === null || value[key] === undefined ? '' : String(value[key]);
+    const set = (key: TaskFilterKey | CustomFieldFilterKey, next: string) => onChange({ ...value, [key]: next });
 
     return (
         <>
@@ -85,6 +95,33 @@ export default function TaskFilterFields({ value, onChange, members, labels }: P
                     <option value="none">No due date</option>
                 </Select>
             </Field>
+            {customFields.map((field) => {
+                const key: CustomFieldFilterKey = `cf.${field.id}`;
+                const id = `filter-cf-${field.id}`;
+                return (
+                    <Field key={field.id} label={field.name} htmlFor={id}>
+                        {field.kind === 'select' ? (
+                            <Select id={id} value={text(key)} onChange={(event) => set(key, event.target.value)}>
+                                <option value="">Any</option>
+                                {(field.options ?? []).map((option) => (
+                                    <option key={option} value={option}>
+                                        {option}
+                                    </option>
+                                ))}
+                            </Select>
+                        ) : (
+                            <TextInput
+                                id={id}
+                                type={field.kind === 'text' ? 'text' : field.kind}
+                                step={field.kind === 'number' ? 'any' : undefined}
+                                placeholder={field.kind === 'text' ? 'Exact value' : undefined}
+                                value={text(key)}
+                                onChange={(event) => set(key, event.target.value)}
+                            />
+                        )}
+                    </Field>
+                );
+            })}
         </>
     );
 }

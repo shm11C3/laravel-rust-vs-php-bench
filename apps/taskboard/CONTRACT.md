@@ -568,3 +568,129 @@ ImportTasks の処理:
 - プロジェクトのナビゲーション: マイルストーン、テンプレート、インポート
 - 組織のナビゲーション: 検索、プランの使用量
 - ユーザーメニュー: トークン
+
+## 拡張（第5段階）
+
+第4段階を足しても Rust 版が1万行に届かない見込みなので、さらに4つの機能を両方の実装に足します。共通の約束は、ここでもすべて同じです。
+
+### 追加するテーブル
+
+| モデル | 主な列 |
+|---|---|
+| CustomField | project_id, name, kind（text/number/date/select）, options（JSON の文字列配列。select のみ）, required, position |
+| CustomFieldValue | task_id, custom_field_id（一意の組）, value（文字列で保存） |
+| AuditLog | organization_id, user_id（null 可）, action, subject_type, subject_id, changes（JSON）, ip_address, created_at |
+| PasswordResetToken | フレームワークの雛形のテーブルを使う（なければ email, token_hash, created_at） |
+
+users には `email_verified_at` を使います（雛形にあればそれを使います）。
+
+### H. プロフィール、パスワード再設定、メール確認
+
+| メソッドと URL | ページ / → | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /profile | `Profile/Edit` {user: {id, name, email, timezone, email_verified_at}, timezones: string[]} | | ログイン |
+| PUT /profile | → /profile | name 必須・100字以内。email 必須・メール形式・一意（自分を除く）。timezone 必須・IANA 名（timezones に含まれるもの）。email を変えたら email_verified_at を null にし、確認メールを送る | ログイン |
+| PUT /profile/password | → /profile | current_password 必須・現在のものと一致（`current_password` エラー）。password 必須・8字以上・確認（password_confirmation）と一致 | ログイン |
+| DELETE /profile | → /login | password 必須・一致。自分が唯一の owner である組織があれば `password` ではなく `account` エラー。メンバーシップと担当を外し（担当は null）、ユーザーを削除 | ログイン |
+| GET /forgot-password | `Auth/ForgotPassword` {} | | ゲスト |
+| POST /forgot-password | → /forgot-password | email 必須・メール形式。存在しなくても同じ応答（flash.success）。存在すれば `PasswordResetMail` に `/reset-password/{token}?email=…` を載せる。トークンは60分有効で、保存はハッシュのみ | ゲスト |
+| GET /reset-password/{token} | `Auth/ResetPassword` {token, email} | クエリ email | ゲスト |
+| POST /reset-password | → /login | token, email, password（8字以上・確認一致）。トークンが無効か期限切れなら `email` エラー。成功したらトークンを削除 | ゲスト |
+| POST /email/verification-notification | → 直前のページ | 確認メール `VerifyEmailMail` を送る（署名付き URL） | ログイン |
+| GET /email/verify/{id}/{hash} | → /dashboard | 署名付き URL を検証し、email_verified_at を設定。無効なら 403 | ログイン |
+
+- 登録時にも確認メールを送ります。
+- 未確認のユーザーは、組織の作成と招待の承諾ができません（403）。
+- 共有 props の `auth.user` に `email_verified_at` を足します。
+
+### I. カスタムフィールド
+
+| メソッドと URL | ページ / → | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /projects/{project}/custom-fields | `CustomFields/Index` {project, fields} | | プロジェクトを見る |
+| POST /projects/{project}/custom-fields | → /projects/{p}/custom-fields | name 必須・50字以内・プロジェクト内で一意。kind 必須。options は select のとき必須・1〜50件・各50字以内・重複なし。select 以外のときは無視。required は真偽値。position は末尾 | プロジェクトを管理する |
+| PUT /custom-fields/{custom_field} | → /projects/{p}/custom-fields | name, options, required（kind は変えられない）。select の選択肢を消したら、その値を持つタスクの値を削除 | プロジェクトを管理する |
+| DELETE /custom-fields/{custom_field} | → /projects/{p}/custom-fields | 値も削除 | プロジェクトを管理する |
+| PUT /tasks/{task}/custom-fields | → /tasks/{t} | `values: {フィールド ID: 値 or null}`。下記の型検証（違反は `values.{id}` エラー）。required のフィールドに null は不可。送らなかったフィールドは変えない | タスクを書く |
+
+値の型検証:
+
+| kind | 受け付ける値 |
+|---|---|
+| text | 文字列・500字以内 |
+| number | 数値（小数可、文字列で保存） |
+| date | `YYYY-MM-DD` |
+| select | options のいずれか |
+
+- 値が変わったら、TaskUpdated の changes に `custom_fields: {名前: [前, 後]}` として入れます。
+- Tasks/Show の props に `custom_fields: [{id, name, kind, options, required, value}]`（position 順）を足します。
+- API の task（GET /api/v1/tasks/{task}）にも同じ配列を足します。
+- タスク一覧のクエリに `cf[ID]=値`（完全一致）を足し、filters と保存フィルタのキーに `cf.{ID}` を許します。
+- Tasks/Index の props に `custom_fields: [{id, name, kind, options}]` を足します。filters には `"cf.3": "値"` の平らなキーで返します。
+- `PUT /tasks/{task}/custom-fields` では、ページは変えた項目だけを送ります。
+- カスタムフィールドの作成は `{name, kind, options（select 以外は null）, required}`、更新は `{name, options, required}` を受け取ります。
+- アカウントを削除すると、そのユーザーが reporter のタスクの reporter_id は null になります。TaskSummary と Tasks/Show の reporter は null になりえます。
+- 型の検証は純粋な関数にして単体テストします。
+
+### J. 監査ログ
+
+組織の管理操作を記録します。
+
+| action | いつ | changes |
+|---|---|---|
+| organization.updated | 組織の更新 | {項目: [前, 後]} |
+| membership.role_changed | 役割の変更 | {role: [前, 後], user_id} |
+| membership.removed | メンバーシップの削除 | {user_id, role} |
+| invitation.created / invitation.revoked | 招待の作成・取り消し | {email, role} |
+| project.created / project.deleted / project.archived / project.unarchived | | {key, name} |
+| webhook.created / webhook.updated / webhook.deleted / webhook.secret_rotated | | {url} と変わった項目 |
+| automation_rule.created / automation_rule.updated / automation_rule.deleted | | {name} と変わった項目 |
+
+- subject_type はモデル名の小文字（organization, membership, invitation, project, webhook, automation_rule）、subject_id はその id です。
+- ip_address はリクエストの IP です。
+
+| メソッドと URL | ページ | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /organizations/{organization}/audit-logs | `AuditLogs/Index` {organization, logs: Paginated<{id, action, subject_type, subject_id, changes, ip_address, created_at, user: UserRef\|null}>, filters: {action, user}, actions: string[]} | クエリ action（上の一覧のいずれか）、user（ユーザー ID）、page。新しい順、30件ずつ | 組織を管理する |
+
+### K. ワークロードとサイクルタイムのレポート
+
+| メソッドと URL | ページ | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /organizations/{organization}/reports/workload | `Reports/Workload` {organization, rows: [{user: UserRef, open_tasks, overdue_tasks, estimate_minutes, estimate_formatted, projects: [{id, key, name, open_tasks}]}], unassigned: {open_tasks, overdue_tasks}} | | 組織を管理する |
+| GET /organizations/{organization}/reports/cycle-time | `Reports/CycleTime` {organization, from, to, project_id, weeks: [{week_start, completed, average_hours, median_hours, p90_hours}], overall: {completed, average_hours, median_hours, p90_hours}, projects: [{id, key, name}]} | クエリ from, to（既定は直近12週、最大366日、エラーは `to`）、project_id（組織のプロジェクト、null 可） | 組織を管理する |
+
+ワークロード:
+
+- 対象は組織の guest 以外のメンバーです。
+- 未完了の担当タスクは、アーカイブ済みのプロジェクトを除いて数えます。
+- overdue は、担当者の timezone で due_on < 今日のものです。
+- estimate は未完了タスクの estimate_minutes の合計で、formatted は作業時間レポートと同じ形です。
+- 並びは open_tasks の降順、次に名前です。
+
+サイクルタイム:
+
+- 期間内に完了したタスクの、created_at から completed_at までの時間（時間単位、小数第1位で四捨五入）です。
+- 週は completed_at（UTC）で月曜始まりに区切ります。期間に含まれる週は、0件でもすべて出します。0件の週の値は null です。
+- 中央値と90パーセンタイルは最近傍順位法です。p90 は ceil(0.9×n) 番目にします。
+- 集計は純粋な関数にして単体テストします。
+
+### ページ
+
+次の8ページを足します。
+
+- `Profile/Edit`
+- `Auth/ForgotPassword`, `Auth/ResetPassword`
+- `CustomFields/Index`
+- `AuditLogs/Index`
+- `Reports/Workload`, `Reports/CycleTime`
+
+既存のページにも足します。
+
+- ログイン画面: パスワード再設定へのリンク
+- 未確認ユーザー: 確認メールの再送ボタン
+- Tasks/Show: カスタムフィールドの値を編集
+- Tasks/Index: カスタムフィールドで絞り込み
+- プロジェクトのナビゲーション: カスタムフィールド
+- 組織のナビゲーション: 監査ログ、レポート
+- ユーザーメニュー: プロフィール

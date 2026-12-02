@@ -1,5 +1,5 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState, type ReactNode } from 'react';
 
 import { useFlashSuccess, useShared } from '../lib/shared';
 
@@ -50,6 +50,7 @@ export default function AppLayout({ title, children }: Props) {
                         </nav>
                         <div className="ml-auto flex items-center gap-3">
                             {auth.user && <span className="text-sm text-zinc-600">{auth.user.name}</span>}
+                            {navLink('/profile', 'Profile')}
                             {navLink('/settings/tokens', 'API tokens')}
                             <Link
                                 href="/logout"
@@ -62,6 +63,7 @@ export default function AppLayout({ title, children }: Props) {
                         </div>
                     </div>
                 </header>
+                {auth.user?.email_verified_at === null && <VerifyEmailBanner />}
                 <main className="mx-auto max-w-7xl px-4 py-6">
                     {flash && (
                         <div
@@ -75,5 +77,33 @@ export default function AppLayout({ title, children }: Props) {
                 </main>
             </div>
         </>
+    );
+}
+
+function VerifyEmailBanner() {
+    const [sending, setSending] = useState(false);
+
+    const resend = () => {
+        router.post(
+            '/email/verification-notification',
+            {},
+            { preserveScroll: true, onStart: () => setSending(true), onFinish: () => setSending(false) },
+        );
+    };
+
+    return (
+        <div className="border-b border-amber-200 bg-amber-50">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2 text-sm text-amber-900">
+                <span>Your email address is not verified. Check your inbox for the verification link.</span>
+                <button
+                    type="button"
+                    onClick={resend}
+                    disabled={sending}
+                    className="rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                >
+                    Resend verification email
+                </button>
+            </div>
+        </div>
     );
 }

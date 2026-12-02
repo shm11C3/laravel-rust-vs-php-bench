@@ -115,14 +115,37 @@ export function describeNotification(notification: UserNotification): string {
 /** Drops empty filter values so URLs and saved filters only carry what the user chose. */
 export function compactFilters(filters: TaskFilters): Record<string, string> {
     const result: Record<string, string> = {};
-    for (const key of taskFilterKeys) {
-        const value = filters[key];
-        if (value !== null && value !== undefined && value !== '') result[key] = String(value);
+    const keep = (key: string, value: unknown) => {
+        if (typeof value === 'string' || typeof value === 'number') {
+            if (value !== '') result[key] = String(value);
+        }
+    };
+    for (const key of taskFilterKeys) keep(key, filters[key]);
+    for (const [key, value] of Object.entries(filters)) {
+        if (/^cf\.\d+$/.test(key)) keep(key, value);
+        // A backend that echoes the raw query sends `cf` as a nested object.
+        if (key === 'cf' && value && typeof value === 'object') {
+            for (const [id, nested] of Object.entries(value)) keep(`cf.${id}`, nested);
+        }
     }
     return result;
 }
 
+/** Task list query parameters: the saved filter key `cf.3` travels as `cf[3]`. */
+export function filtersToQuery(filters: TaskFilters): Record<string, string> {
+    const query: Record<string, string> = {};
+    for (const [key, value] of Object.entries(compactFilters(filters))) {
+        query[key.replace(/^cf\.(\d+)$/, 'cf[$1]')] = value;
+    }
+    return query;
+}
+
 export function filtersQuery(filters: TaskFilters): string {
-    const query = new URLSearchParams(compactFilters(filters)).toString();
+    const query = new URLSearchParams(filtersToQuery(filters)).toString();
     return query ? `?${query}` : '';
+}
+
+/** Hours with one decimal, or a dash when there is nothing to measure. */
+export function formatHours(hours: number | null | undefined): string {
+    return hours === null || hours === undefined ? '—' : `${hours.toFixed(1)}h`;
 }
