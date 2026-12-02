@@ -93,13 +93,19 @@ class TaskBoard
 
     /**
      * Moves the task to a position (null = last) in a column of its project. Entering a
-     * done column completes the task; leaving one reopens it.
+     * done column completes the task (refused while it is blocked); leaving one reopens it.
      */
     public function move(Task $task, Column $to, ?int $position, User $actor, bool $enforceWip = true): void
     {
         DB::transaction(function () use ($task, $to, $position, $actor, $enforceWip) {
             $from = $task->column;
             $changesColumn = $from->isNot($to);
+
+            if ($this->moveWouldCompleteBlocked($task, $to)) {
+                throw ValidationException::withMessages([
+                    'column_id' => 'This task is blocked by unfinished tasks.',
+                ]);
+            }
 
             if ($changesColumn && $enforceWip && $to->wipLimitReached()) {
                 throw $this->wipLimitError();
@@ -133,12 +139,27 @@ class TaskBoard
     }
 
     /**
+     * Whether moving the task to the column would complete it while a blocker is still open.
+     */
+    public function moveWouldCompleteBlocked(Task $task, Column $to): bool
+    {
+        return $to->is_done && ! $task->isCompleted() && $task->isBlocked();
+    }
+
+    /**
      * Completes the task, moving it to the end of the first done column when it isn't in one.
+     * A task with open blockers can't be completed.
      */
     public function complete(Task $task, User $actor): void
     {
         if ($task->isCompleted()) {
             return;
+        }
+
+        if ($task->isBlocked()) {
+            throw ValidationException::withMessages([
+                'task' => 'This task is blocked by unfinished tasks.',
+            ]);
         }
 
         DB::transaction(function () use ($task, $actor) {

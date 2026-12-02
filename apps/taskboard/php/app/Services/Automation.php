@@ -64,7 +64,7 @@ class Automation
 
     /**
      * Actions whose target has gone (a deleted label or column, an assignee who can no longer
-     * work on the project) are skipped.
+     * work on the project) are skipped, and so are moves that would complete a blocked task.
      */
     private function perform(AutomationAction $action, int|string|null $value, Task $task, User $actor): void
     {
@@ -88,7 +88,7 @@ class Automation
             case AutomationAction::MoveToColumn:
                 $column = $task->project->columns()->find($value);
 
-                if ($column !== null && $column->id !== $task->column_id) {
+                if ($column !== null && $column->id !== $task->column_id && ! $this->board->moveWouldCompleteBlocked($task, $column)) {
                     $this->board->move($task, $column, null, $actor, enforceWip: false);
                 }
                 break;

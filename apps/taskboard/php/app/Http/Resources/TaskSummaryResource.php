@@ -31,6 +31,7 @@ class TaskSummaryResource extends JsonResource
             'position' => $this->position,
             'completed_at' => $this->completed_at,
             'parent_id' => $this->parent_id,
+            'milestone_id' => $this->milestone_id,
             'labels' => $this->labels->map(fn (Label $label) => $label->toRef())->all(),
             'subtasks_count' => $this->subtasks_count,
             'comments_count' => $this->comments_count,

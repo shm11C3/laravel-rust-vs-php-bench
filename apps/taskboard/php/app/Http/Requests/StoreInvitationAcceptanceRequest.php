@@ -52,6 +52,7 @@ class StoreInvitationAcceptanceRequest extends FormRequest
             $invitation->isExpired() => 'This invitation has expired.',
             ! $invitation->isFor($this->user()) => 'This invitation was sent to a different email address.',
             $invitation->organization->hasMember($this->user()) => 'You are already a member of this organization.',
+            ! $invitation->organization->hasRoomForMember($invitation->email) => 'This organization has no free seats on its plan.',
             default => null,
         };
     }

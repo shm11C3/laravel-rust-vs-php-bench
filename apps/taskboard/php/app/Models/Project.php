@@ -68,6 +68,22 @@ class Project extends Model
     }
 
     /**
+     * @return HasMany<Milestone, $this>
+     */
+    public function milestones(): HasMany
+    {
+        return $this->hasMany(Milestone::class);
+    }
+
+    /**
+     * @return HasMany<TaskTemplate, $this>
+     */
+    public function taskTemplates(): HasMany
+    {
+        return $this->hasMany(TaskTemplate::class);
+    }
+
+    /**
      * @return HasMany<ProjectMember, $this>
      */
     public function projectMembers(): HasMany

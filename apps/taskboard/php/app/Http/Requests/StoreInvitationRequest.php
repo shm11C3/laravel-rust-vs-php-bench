@@ -44,6 +44,11 @@ class StoreInvitationRequest extends FormRequest
                 if ($alreadyMember) {
                     $validator->errors()->add('email', 'This person is already a member of the organization.');
                 }
+
+                // A pending invitation to the same address is replaced, so its seat is reused.
+                if (! $this->organization()->hasRoomForMember((string) $this->input('email'))) {
+                    $validator->errors()->add('plan', 'Your plan\'s member limit has been reached.');
+                }
             },
         ];
     }

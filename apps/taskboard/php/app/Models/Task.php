@@ -6,6 +6,7 @@ use App\Enums\Priority;
 use App\Enums\Recurrence;
 use App\Events\CommentPosted;
 use App\Models\Concerns\HasPosition;
+use App\Support\TaskKey;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  */
 #[Fillable([
     'project_id', 'column_id', 'number', 'title', 'description', 'priority', 'assignee_id', 'reporter_id',
-    'parent_id', 'due_on', 'estimate_minutes', 'position', 'completed_at', 'recurrence',
+    'parent_id', 'milestone_id', 'due_on', 'estimate_minutes', 'position', 'completed_at', 'recurrence',
 ])]
 class Task extends Model
 {
@@ -76,6 +77,42 @@ class Task extends Model
     public function subtasks(): HasMany
     {
         return $this->hasMany(Task::class, 'parent_id');
+    }
+
+    /**
+     * @return BelongsTo<Milestone, $this>
+     */
+    public function milestone(): BelongsTo
+    {
+        return $this->belongsTo(Milestone::class);
+    }
+
+    /**
+     * Dependencies on the tasks that block this one.
+     *
+     * @return HasMany<TaskDependency, $this>
+     */
+    public function dependencies(): HasMany
+    {
+        return $this->hasMany(TaskDependency::class);
+    }
+
+    /**
+     * Dependencies of the tasks this one blocks.
+     *
+     * @return HasMany<TaskDependency, $this>
+     */
+    public function dependents(): HasMany
+    {
+        return $this->hasMany(TaskDependency::class, 'blocked_by_id');
+    }
+
+    /**
+     * @return BelongsToMany<Task, $this>
+     */
+    public function blockers(): BelongsToMany
+    {
+        return $this->belongsToMany(Task::class, 'task_dependencies', 'task_id', 'blocked_by_id')->withTimestamps();
     }
 
     /**
@@ -177,7 +214,7 @@ class Task extends Model
 
     protected function key(): Attribute
     {
-        return Attribute::get(fn (): string => sprintf('%s-%d', $this->project->key, $this->number));
+        return Attribute::get(fn (): string => TaskKey::format($this->project->key, $this->number));
     }
 
     /**
@@ -200,6 +237,22 @@ class Task extends Model
     public function isCompleted(): bool
     {
         return $this->completed_at !== null;
+    }
+
+    /**
+     * Whether a task this one depends on is still open, which keeps it from being completed.
+     */
+    public function isBlocked(): bool
+    {
+        return $this->blockers()->whereNull('tasks.completed_at')->exists();
+    }
+
+    /**
+     * @return array{id: int, key: string, title: string}
+     */
+    public function toRef(): array
+    {
+        return ['id' => $this->id, 'key' => $this->key, 'title' => $this->title];
     }
 
     /**

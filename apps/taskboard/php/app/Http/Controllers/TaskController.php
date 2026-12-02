@@ -11,8 +11,10 @@ use App\Models\Attachment;
 use App\Models\Column;
 use App\Models\Comment;
 use App\Models\Label;
+use App\Models\Milestone;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\TaskDependency;
 use App\Models\User;
 use App\Services\TaskBoard;
 use App\Support\TaskFilters;
@@ -59,6 +61,7 @@ class TaskController extends Controller
             'columns' => $this->columns($project),
             'members' => $this->members($project),
             'labels' => $this->labels($project),
+            'milestones' => $this->milestones($project),
         ]);
     }
 
@@ -107,6 +110,11 @@ class TaskController extends Controller
             'labels' => $this->labels($project),
             'columns' => $this->columns($project),
             'members' => $this->members($project),
+            'milestones' => $this->milestones($project),
+            'blocked_by' => $task->dependencies()->with('blocker.project:id,key')->orderBy('id')->get()
+                ->map(fn (TaskDependency $dependency) => $this->dependency($dependency, $dependency->blocker)),
+            'blocking' => $task->dependents()->with('task.project:id,key')->orderBy('id')->get()
+                ->map(fn (TaskDependency $dependency) => $this->dependency($dependency, $dependency->task)),
             'activities' => ActivityResource::collection(
                 $task->activities()->with('user:id,name')->latest()->latest('id')->limit(20)->get(),
             )->resolve($request),
@@ -126,6 +134,7 @@ class TaskController extends Controller
             'project' => $task->project,
             'members' => $this->members($task->project),
             'labels' => $this->labels($task->project),
+            'milestones' => $this->milestones($task->project),
         ]);
     }
 
@@ -143,6 +152,27 @@ class TaskController extends Controller
         $this->board->delete($task);
 
         return redirect()->route('projects.show', $task->project_id)->with('success', 'Task deleted.');
+    }
+
+    /**
+     * Open milestones a task can be put in.
+     *
+     * @return Collection<int, array{id: int, name: string}>
+     */
+    private function milestones(Project $project): Collection
+    {
+        return $project->milestones()->open()->inListOrder()->get()->map(fn (Milestone $milestone) => $milestone->toRef());
+    }
+
+    /**
+     * @return array{id: int, task: array{id: int, key: string, title: string, completed_at: mixed}}
+     */
+    private function dependency(TaskDependency $dependency, Task $other): array
+    {
+        return [
+            'id' => $dependency->id,
+            'task' => [...$other->toRef(), 'completed_at' => $other->completed_at],
+        ];
     }
 
     /**

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\DueReminderMail;
 use App\Mail\ExportReadyMail;
+use App\Mail\ImportFinishedMail;
 use App\Mail\MentionedMail;
 use App\Mail\TaskAssignedMail;
 use App\Mail\WeeklyDigestMail;
@@ -84,5 +85,25 @@ class MailTest extends TestCase
         $mail->assertHasSubject('Your WEB task export is ready');
         $mail->assertSeeInHtml('WEB-20261202101112.csv');
         $mail->assertHasAttachment(Attachment::fromStorageDisk('local', 'exports/WEB-20261202101112.csv')->as('WEB-20261202101112.csv')->withMime('text/csv'));
+    }
+
+    #[Test]
+    public function import_finished_mail(): void
+    {
+        $mail = new ImportFinishedMail($this->project, 2, [['line' => 3, 'message' => 'The title is required.']]);
+
+        $mail->assertHasSubject('Your WEB task import finished');
+        $mail->assertSeeInHtml('2 tasks were added to Website.');
+        $mail->assertSeeInHtml('The title is required.');
+        $mail->assertSeeInHtml("/projects/{$this->project->id}/tasks");
+    }
+
+    #[Test]
+    public function import_finished_mail_without_problems(): void
+    {
+        $mail = new ImportFinishedMail($this->project, 1, []);
+
+        $mail->assertSeeInHtml('1 task was added to Website.');
+        $mail->assertDontSeeInHtml('skipped');
     }
 }

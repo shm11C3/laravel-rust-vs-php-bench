@@ -24,7 +24,8 @@ class ModelFactoryTest extends TestCase
             Models\Label::class, Models\ChecklistItem::class, Models\Comment::class, Models\Mention::class,
             Models\Attachment::class, Models\TimeEntry::class, Models\Watcher::class, Models\Activity::class,
             Models\UserNotification::class, Models\SavedFilter::class, Models\AutomationRule::class,
-            Webhook::class, Models\WebhookDelivery::class,
+            Webhook::class, Models\WebhookDelivery::class, Models\Milestone::class, Models\TaskDependency::class,
+            Models\ApiToken::class, Models\TaskTemplate::class,
         ])->mapWithKeys(fn (string $class) => [class_basename($class) => [$class]])->all();
     }
 
@@ -60,5 +61,6 @@ class ModelFactoryTest extends TestCase
         $this->assertArrayNotHasKey('secret', $webhook->toArray());
         $this->assertArrayNotHasKey('token', $invitation->toArray());
         $this->assertArrayNotHasKey('password', $invitation->inviter->toArray());
+        $this->assertArrayNotHasKey('token_hash', Models\ApiToken::factory()->create()->toArray());
     }
 }

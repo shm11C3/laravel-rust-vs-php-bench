@@ -266,6 +266,7 @@ class ProjectTest extends TestCase
                     ->where('position', 0)
                     ->where('completed_at', null)
                     ->where('parent_id', null)
+                    ->where('milestone_id', null)
                     ->where('labels', [['id' => $label->id, 'name' => 'bug', 'color' => '#ff0000']])
                     ->where('subtasks_count', 1)
                     ->where('comments_count', 1)

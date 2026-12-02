@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Enums\Plan;
+use App\Support\PlanLimit;
 use App\Support\Slug;
 use Database\Factories\OrganizationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -81,6 +83,48 @@ class Organization extends Model
     public function hasMember(User $user): bool
     {
         return $this->memberships()->where('user_id', $user->id)->exists();
+    }
+
+    public function activeProjectsCount(): int
+    {
+        return $this->projects()->archived(false)->count();
+    }
+
+    /**
+     * Memberships plus pending invitations. A pending invitation for $exceptEmail (the one being
+     * replaced or accepted) is left out: it already holds the seat being asked for.
+     */
+    public function seatsTaken(?string $exceptEmail = null): int
+    {
+        $pendingInvitations = $this->invitations()
+            ->pending()
+            ->when($exceptEmail, fn (Builder $query, string $email) => $query->whereRaw('lower(email) <> ?', [mb_strtolower($email)]))
+            ->count();
+
+        return $this->memberships()->count() + $pendingInvitations;
+    }
+
+    public function hasRoomForProject(): bool
+    {
+        return PlanLimit::allows($this->plan->projectsLimit(), $this->activeProjectsCount());
+    }
+
+    public function hasRoomForMember(?string $exceptEmail = null): bool
+    {
+        return PlanLimit::allows($this->plan->membersLimit(), $this->seatsTaken($exceptEmail));
+    }
+
+    /**
+     * @return array{projects: int, projects_limit: int|null, members: int, members_limit: int|null}
+     */
+    public function usage(): array
+    {
+        return [
+            'projects' => $this->activeProjectsCount(),
+            'projects_limit' => $this->plan->projectsLimit(),
+            'members' => $this->seatsTaken(),
+            'members_limit' => $this->plan->membersLimit(),
+        ];
     }
 
     /**

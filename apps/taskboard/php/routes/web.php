@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\ApiTokenController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
@@ -11,10 +12,13 @@ use App\Http\Controllers\ColumnPositionController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InvitationAcceptanceController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\MembershipController;
+use App\Http\Controllers\MilestoneClosureController;
+use App\Http\Controllers\MilestoneController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationReadController;
 use App\Http\Controllers\OrganizationController;
@@ -22,13 +26,17 @@ use App\Http\Controllers\ProjectArchiveController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectMemberController;
 use App\Http\Controllers\SavedFilterController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SubtaskController;
 use App\Http\Controllers\TaskAssignmentController;
 use App\Http\Controllers\TaskCompletionController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TaskDependencyController;
 use App\Http\Controllers\TaskLabelController;
 use App\Http\Controllers\TaskMoveController;
+use App\Http\Controllers\TaskTemplateController;
 use App\Http\Controllers\TaskWatcherController;
+use App\Http\Controllers\TemplateTaskController;
 use App\Http\Controllers\TimeEntryController;
 use App\Http\Controllers\TimeReportController;
 use App\Http\Controllers\WebhookController;
@@ -90,4 +98,22 @@ Route::middleware('auth')->group(function () {
 
     Route::resource('organizations.automation-rules', AutomationRuleController::class)->shallow()->only(['index', 'store', 'update', 'destroy']);
     Route::resource('organizations.webhooks', WebhookController::class)->shallow()->only(['index', 'store', 'update', 'destroy']);
+
+    Route::resource('projects.milestones', MilestoneController::class)->shallow()->only(['index', 'store', 'show', 'update', 'destroy']);
+    Route::post('milestones/{milestone}/closure', [MilestoneClosureController::class, 'store'])->name('milestones.closure.store');
+    Route::delete('milestones/{milestone}/closure', [MilestoneClosureController::class, 'destroy'])->name('milestones.closure.destroy');
+
+    Route::post('tasks/{task}/dependencies', [TaskDependencyController::class, 'store'])->name('tasks.dependencies.store');
+    Route::delete('task-dependencies/{task_dependency}', [TaskDependencyController::class, 'destroy'])->name('task-dependencies.destroy');
+
+    Route::get('settings/tokens', [ApiTokenController::class, 'index'])->name('settings.tokens.index');
+    Route::post('settings/tokens', [ApiTokenController::class, 'store'])->name('settings.tokens.store');
+    Route::delete('settings/tokens/{token}', [ApiTokenController::class, 'destroy'])->name('settings.tokens.destroy');
+
+    Route::post('projects/{project}/imports', [ImportController::class, 'store'])->name('projects.imports.store');
+
+    Route::resource('projects.templates', TaskTemplateController::class)->shallow()->only(['index', 'store', 'update', 'destroy']);
+    Route::post('templates/{template}/tasks', [TemplateTaskController::class, 'store'])->name('templates.tasks.store');
+
+    Route::get('organizations/{organization}/search', [SearchController::class, 'index'])->name('organizations.search.index');
 });

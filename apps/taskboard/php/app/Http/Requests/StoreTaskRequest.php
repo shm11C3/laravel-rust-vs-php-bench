@@ -31,7 +31,18 @@ class StoreTaskRequest extends FormRequest
             'column_id' => ['nullable', 'integer', Rule::exists('columns', 'id')->where('project_id', $this->project()->id)],
             'assignee_id' => ['nullable', 'bail', 'integer', new AssignableUser($this->project())],
             'label_ids' => ['nullable', 'array', new ProjectLabels($this->project())],
+            'milestone_id' => static::milestoneRules($this->project()),
         ];
+    }
+
+    /**
+     * Any milestone of the project, closed ones included.
+     *
+     * @return array<mixed>
+     */
+    public static function milestoneRules(Project $project): array
+    {
+        return ['nullable', 'integer', Rule::exists('milestones', 'id')->where('project_id', $project->id)];
     }
 
     /**

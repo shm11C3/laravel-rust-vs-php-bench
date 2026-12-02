@@ -12,6 +12,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Validator;
 
 class StoreProjectRequest extends FormRequest
 {
@@ -40,6 +41,20 @@ class StoreProjectRequest extends FormRequest
                 Rule::unique(Project::class)->where('organization_id', $this->organization()->id),
             ],
             ...static::detailRules($this->organization()),
+        ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                if (! $this->organization()->hasRoomForProject()) {
+                    $validator->errors()->add('plan', 'Your plan\'s project limit has been reached.');
+                }
+            },
         ];
     }
 

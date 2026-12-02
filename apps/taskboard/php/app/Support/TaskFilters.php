@@ -113,7 +113,7 @@ final class TaskFilters
         return in_array($value, ['me', 'none'], true) || ctype_digit($value) ? $value : null;
     }
 
-    private static function escapeLike(string $term): string
+    public static function escapeLike(string $term): string
     {
         return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
     }

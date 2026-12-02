@@ -132,3 +132,78 @@
 - **週次ダイジェスト:**
   - 実行時刻から UTC で先週の月〜日を決めます。
   - プロジェクト別の合計は、分の降順、次にプロジェクト名の昇順で、key と name を付けます。今アクセスできるかどうかは問いません。
+
+## フェーズ4
+
+- **マイグレーション:** 既存のものは変えず、`2026_12_02_000022`〜`000026` を足しました（milestones、tasks.milestone_id、task_dependencies、api_tokens、task_templates）。tasks.milestone_id は `nullOnDelete` の外部キー、依存関係は両側とも `cascadeOnDelete` です。milestones と task_templates は (project_id, name) で一意です。
+- **Sanctum は使っていません:** Sanctum のトークンは `id|平文` の形で、`personal_access_tokens`（ポリモーフィック）に保存するため、契約の `tb_` + 40字と `api_tokens.token_hash` に合いません。代わりに `Auth::viaRequest('api-token', …)` で `api` ガードを作り、`auth:api` で認証します。User には Sanctum に似た `HasApiTokens` トレイト（`currentApiToken()`）を付けました。
+- **API のミドルウェアの順:** `auth:api`（401）→ `throttle:api`（429）→ `ability:read|write`（403）→ ルートモデル結合（404）→ ポリシー（403/404）→ 入力（422）の順に判定します。能力の判定はレコードの検索より前なので、read だけのトークンで存在しないタスクを DELETE すると 403 です。401 は数えず、403 以降は1分60回に数えます。
+- **API はセッションを使いません:** `routes/api.php`（`/api` 接頭辞、`api` グループ）に置いたので、Web のログインでは API に入れません（401）。
+- **テストのガード:** `viaRequest` のガードはユーザーをキャッシュするので、テストではトークンを替えるたびに `forgetGuards()` します（`TestCase::withBearer`）。
+
+### 契約があいまいな点の解釈
+
+- **マイルストーン:**
+  - 一覧の並びは、未完了が先、次に due_on の昇順（null は最後）、次に id の昇順です。Tasks/Create・Edit・Show の `milestones` も同じ並びで、未完了のものだけ {id, name} を出します。
+  - マイルストーンの JSON は全列（starts_on と due_on は `YYYY-MM-DD`）と `progress` です。
+  - percent は四捨五入（0.5 は切り上げ）です。進捗の数には、milestone_id を持つすべてのタスク（サブタスクも）を数えます。
+  - Milestones/Show の `tasks` は number の昇順です。`project` は {id, key, name, organization_id, archived_at, visibility} です。
+  - due_on ≥ starts_on の検証は、両方が有効な日付のときだけ行います（違反は `due_on` エラー）。
+  - 閉じたマイルストーンをもう一度閉じても closed_at は変えません。再開は常に null にします。
+  - タスクの作成・更新では、閉じたマイルストーンも受け付けます（同じプロジェクトであればよい）。Web の更新で milestone_id を送らなければ今の値のままです（null を送れば外します）。変わったときは TaskUpdated の changes に `milestone_id: [前, 後]` が入ります。
+  - マイルストーンを削除しても、タスクの TaskUpdated は起こしません（外部キーで null にするだけです）。
+  - バーンダウン: 作成日と完了日は閲覧者の timezone で日付にしてから数えます。期間の始まりが starts_on もタスクもないときは今日です。日数の上限は設けていません。
+- **依存関係:**
+  - 検証の順は、必須 → 整数 → 同じプロジェクトのタスク → 自分自身でない → 重複でない → 循環しない、で、最初の1つだけを `blocked_by_id` に出します。循環の判定は、プロジェクトの依存関係をすべて読み、追加する blocked_by から「ブロッカーをたどって」task に戻れるかで決めます。
+  - 同じプロジェクトのタスクなら、サブタスクを含めてどれでもブロッカーにできます。完了済みのタスクもブロッカーにできます（未完了のものだけが完了を妨げます）。
+  - 削除は、どちら側から消しても依存の task_id（ブロックされている側）の /tasks/{id} へ戻ります。
+  - blocked_by と blocking は依存の id の昇順です。
+  - 「完了を妨げる」のは、まだ完了していないタスクを完了させる操作だけです。完了エンドポイントでは、完了済みなら（ブロッカーがあっても）何もしません。/move では done 列へ入って完了になる場合だけ `column_id` エラーで、WIP の判定より先に見ます。done 列どうしの移動や、完了済みタスクの移動は妨げません。
+  - 繰り返しタスクの次回分には依存関係を引き継ぎません。依存関係の追加・削除では活動ログもイベントも起こしません。
+- **トークン:**
+  - abilities の重複と不明な値は `abilities.N` エラーで、保存は送られた順です。read と write は独立していて、write だけのトークンは GET できません（403）。
+  - expires_at は作成時刻 + expires_in_days 日（時刻まで）です。`expires_at < 今` で期限切れです。
+  - Tokens/Index は新しい順（id の降順）で、期限切れのトークンも出します。token_hash はどの画面にも出しません。
+  - 平文はセッションの flash（共有 props の `flash.token`）で1回だけ渡します。
+  - last_used_at は 2xx の応答のときだけ更新します（404 などでは更新しません）。
+- **API の応答:**
+  - 401 は `{"message": "Unauthenticated."}`、403・404・429 も `{message}` です。
+  - GET /api/v1/projects は id の昇順で、プロジェクトの全列です。GET /api/v1/projects/{p} の columns は位置順の {id, name, position, wip_limit, is_done}、labels は名前順の LabelRef です。
+  - 一覧（projects、tasks）は Web と同じ平らなページネーション（`data`, `current_page`, `last_page`, `per_page`, `total`, `links` …）です。
+  - PATCH /api/v1/tasks/{t} は 200 で `{data: Tasks/Show の task と同じ形}` を返します。項目は Web の更新と同じ（milestone_id を含む）で、送った項目だけ検証して更新します。priority と recurrence の null は none にします。
+  - GET /api/v1/tasks/{t}/time-entries は `{data: [{id, spent_on, minutes, note, user, created_at}], total_minutes}`（spent_on の降順、次に id の降順）で、POST は 201 で `{data: 同じ形}` です。
+  - コメントの投稿は Web と同じ「コメント」の権限です（guest も、トークンに write があれば投稿できます）。
+- **CSV インポート:**
+  - アップロードしたファイルは local ディスクの `imports/` に置き、ジョブの最後に消します。ジョブの実行時には権限を確かめ直しません。
+  - CSV は RFC 4180 として読みます（引用符の中のカンマ・改行、`""` のエスケープ、CRLF/LF）。先頭の UTF-8 BOM は除きます。
+  - 見出しは前後の空白を除き、大文字小文字を区別しません。同じ列名が2つあれば最初のものを使います。title の列がなければ、何も作らずに行1のエラー「The title column is missing.」だけを出します。空のファイルは行1の「The file is empty.」です。
+  - 行番号は CSV のレコード番号で、見出しが1です（引用符の中の改行で物理行とずれることがあります）。すべての値が空のレコードは飛ばしますが、番号は数えます。
+  - 値はすべて前後の空白を除きます。空の値は null（priority は none）です。
+  - 各行の検証は列ごとに行い、エラーは1件ずつ `{line, message}` で、title, description, priority, assignee_email, due_on, estimate_minutes, labels の順に出します。
+    - title: 必須・200字以内
+    - description: 20000字以内
+    - priority: 大文字小文字を区別しない列挙値
+    - assignee_email: 大文字小文字を区別せず、担当者にできる人（プロジェクトを見られる guest 以外のメンバー）のメール
+    - due_on: `YYYY-MM-DD` の実在する日付
+    - estimate_minutes: 1〜100000 の数字だけの整数
+    - labels: `;` で分け、空と重複を除き、各30字以内（ラベル名の上限に合わせました）
+  - ラベル名はそのプロジェクトのラベルと完全一致（大文字小文字を区別）で探し、なければ `#64748B` で作ります。
+  - タスクの作成は Web の作成と同じで、最初の列の WIP も守ります。WIP を超えた行は「This column has reached its WIP limit.」のエラーになり、その行のために作ったラベルも取り消します（行ごとのトランザクション）。
+  - ImportFinishedMail のエラーは行番号の昇順です。
+- **プランの上限:**
+  - メンバー数 = メンバーシップ + 未承諾かつ期限内の招待です。
+  - 招待の作成では、同じメール（大文字小文字を区別しない）の未承諾の招待は置き換えるので数えません。招待の承諾では、その招待自身を数えません（承諾しても数は増えないため）。どちらも「残りの数 ≥ 上限」で `plan` / `token` エラーです。
+  - アーカイブの解除は、そのプロジェクトがアーカイブ済みのときだけ判定します（済みでなければ何もせず成功）。
+  - プロジェクトの作成の `plan` エラーは、ほかの入力エラーと一緒に出ます。プランを下げる更新は、上限を超えていても拒みません。
+  - usage の members は上と同じ数え方です。
+- **テンプレート:**
+  - 一覧は name の昇順、次に id の昇順で、全列（label_ids と checklist は配列）を出します。
+  - description は20000字以内（タスクと同じ）にしました。priority は null 可で、null か省略なら none です。label_ids と checklist は省略・null なら空配列で保存します。label_ids は重複を除いて整数で保存します。
+  - checklist の各要素は必須の文字列（空文字は `checklist.N` エラー）です。51件以上は `checklist` エラーです。
+  - タスクの作成は Web の作成と同じ処理で、最初の列に置き、WIP を守ります（超えたら `column_id` エラーで直前のページへ戻ります）。チェックリストは position 0 から順に未完了で作ります。
+- **検索:**
+  - q は前後の空白を除いてから長さ（コードポイント）を見ます。`q` の prop は、送られていなければ null、送られていれば空白を除いた文字列です。
+  - キーの完全一致は `^[A-Za-z]{2,6}-\d+$`（大文字小文字を区別しない）です。
+  - 「新しい順」は created_at の降順、次に id の降順です。
+  - excerpt は、本文の中で大文字小文字を区別せずに最初に見つかった位置の前40字・一致部分・後40字で、省略記号は付けません。見つからなければ先頭から 80 + q の長さの字数です。
+  - LIKE の `%` `_` は文字として扱います（タスク一覧の q と同じ）。

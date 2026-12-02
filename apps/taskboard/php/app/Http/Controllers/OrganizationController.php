@@ -72,6 +72,7 @@ class OrganizationController extends Controller
             'role' => $request->user()->roleIn($organization),
             'projects' => $projects,
             'members_count' => $organization->memberships()->count(),
+            'usage' => $organization->usage(),
         ]);
     }
 
