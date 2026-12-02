@@ -1,0 +1,22 @@
+[rust taskboard]
+  cold_build (with dependencies): 8.03s
+  fresh_build: median 139.44s  ['139.48', '139.44', '139.10']
+  incr_build_domain: median 5.02s  ['5.06', '5.02', '5.05', '4.97', '5.00']
+  incr_build_handler: median 5.01s  ['5.11', '4.94', '5.15', '5.00', '5.01']
+  incr_build_model: median 4.84s  ['4.63', '4.84', '4.86', '4.86', '4.79']
+  incr_check: median 1.19s  ['1.22', '1.19', '1.19', '1.19', '1.19']
+  incr_clippy: median 6.82s  ['7.15', '6.82', '6.79']
+  incr_unit_test_build: median 2.25s  ['2.61', '2.25', '2.22']
+  incr_feature_test_build: median 6.30s  ['8.32', '6.28', '6.30']
+  unit_test_run: ['0.23', '0.21'] (137 tests)
+  feature_test_run: ['2.86', '2.85'] (430 tests)
+  edit_to_response: median 6.83s
+  release_fresh_build: ['152.39', '153.39']
+[php taskboard]
+  GET /login median 10.3ms, edit->GET median 13.8ms
+  route:list median 0.07s
+  unit_test_run: ['0.15', '0.14'] (194 tests)
+  feature_test_run: ['14.85', '14.91'] (500 tests)
+  phpstan cold 2.27s, after edit ['0.69', '0.68', '0.68']
+  pint --test ['3.65', '0.09', '0.09']
+done

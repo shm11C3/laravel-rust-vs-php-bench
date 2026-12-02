@@ -1,0 +1,21 @@
+# RUSTC_BOOTSTRAP=1 cargo rustc --lib -- -Z time-passes (apps/taskboard/rust, fresh build of the taskboard crate only)
+time: 137.409; rss:   27MB ->  124MB (  +97MB)	total
+time:  66.798; rss:  333MB ->  793MB ( +460MB)	type_check_crate
+time:  56.419; rss:  793MB ->  955MB ( +161MB)	MIR_borrow_checking
+time:  49.523; rss:  333MB ->  709MB ( +376MB)	coherence_checking
+time:   9.568; rss:  956MB -> 1985MB (+1030MB)	generate_crate_metadata
+time:   8.862; rss:  957MB -> 1998MB (+1041MB)	monomorphization_collector_graph_walk
+time:   3.598; rss: 1985MB -> 2183MB ( +198MB)	codegen_crate
+time:   3.585; rss: 1986MB -> 2183MB ( +197MB)	codegen_to_LLVM_IR
+time:   3.205; rss: 2081MB -> 2189MB ( +108MB)	LLVM_passes
+time:   0.485; rss: 2002MB -> 1991MB (  -11MB)	partition_and_assert_distinct_symbols
+time:   0.366; rss:   45MB ->  224MB ( +179MB)	macro_expand_crate
+time:   0.366; rss:   45MB ->  224MB ( +179MB)	expand_crate
+time:   0.130; rss: 2185MB -> 2182MB (   -3MB)	serialize_dep_graph
+time:   0.130; rss: 2185MB -> 2182MB (   -3MB)	incr_comp_serialize_result_cache
+time:   0.130; rss: 2185MB -> 2182MB (   -3MB)	incr_comp_persist_result_cache
+time:   0.120; rss: 2185MB -> 2194MB (  +10MB)	encode_query_values
+time:   0.079; rss:  955MB ->  956MB (   +1MB)	misc_checking_3
+time:   0.078; rss: 1233MB -> 1112MB ( -121MB)	link
+time:   0.077; rss: 1190MB -> 1157MB (  -33MB)	link_binary
+time:   0.077; rss: 1190MB -> 1112MB (  -78MB)	link_crate

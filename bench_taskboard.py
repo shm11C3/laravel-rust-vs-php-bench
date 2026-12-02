@@ -21,7 +21,7 @@ from bench_rust import REPS_FRESH, REPS_INCR, REPS_TEST, Editor, run, series
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, "apps", "taskboard")
-MARKER = "\npub fn bench_marker() -> u32 {\n    0\n}\n"
+MARKER = "\n#[allow(dead_code)]\npub fn bench_marker() -> u32 {\n    0\n}\n"
 MARKER_PATTERN = r"pub fn bench_marker\(\) -> u32 \{\n    \d+\n\}"
 MARKER_TEMPLATE = "pub fn bench_marker() -> u32 {{\n    {k}\n}}"
 

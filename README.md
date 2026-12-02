@@ -108,6 +108,77 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 
 生データは `results/complex.json` と `results/complex.log` にあります。
 
+### 実アプリ: Taskboard（チーム向けタスク管理）
+
+生成したリソースの繰り返しではなく、モデル同士が関係し合う実際のアプリとして、チーム向けのタスク管理アプリを両方のフレームワークで作りました。仕様は [`apps/taskboard/SPEC.md`](apps/taskboard/SPEC.md) にあります。URL・ページ・props・入力ルール・権限・リダイレクト先は [`apps/taskboard/CONTRACT.md`](apps/taskboard/CONTRACT.md) で固定し、両方の実装がこれに従っています。
+
+- **規模:** 28モデルです。
+  - 組織、メンバーと招待、プロジェクトとボード、タスク（WIP 制限、繰り返し、サブタスク、依存関係）、コメントとメンション、添付、作業時間
+  - 通知、活動ログ、自動化ルール、署名付き Webhook、作業時間レポート、CSV のエクスポートとインポート
+  - マイルストーン、個人アクセストークンと JSON API、プランの上限、テンプレート、検索、カスタムフィールド、監査ログ、ワークロード・サイクルタイムのレポート
+  - プロフィール、パスワード再設定、メール確認
+- **画面:** Inertia + React の39画面を、両方の実装で共有しています（同じファイルです）。
+- **品質:** どちらも、テストを除くアプリ本体が1万行以上で、全テストと lint が通っています。
+  - Rust: `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`（pedantic）
+  - PHP: Pint、Larastan（PHPStan レベル5）
+- **作り方:** 実装は AI エージェント（Claude）が5段階に分けて行い、各段階の終わりにテスト・lint・行数を確認しました。
+- **挙動の差:** 細かい挙動の違い（入力エラーと権限エラーのどちらを先に返すか、など）は [`apps/taskboard/NOTES-rust.md`](apps/taskboard/NOTES-rust.md) と [`apps/taskboard/NOTES-php.md`](apps/taskboard/NOTES-php.md) に記録しています。
+
+#### コード量（空行を除く）
+
+| | Rust | PHP |
+|---|---:|---:|
+| アプリ本体（テストを除く） | 10,680 行（183ファイル） | 11,607 行（305ファイル） |
+| うちハンドラ / コントローラ + 入力検証 + JSON 整形 | 4,760 | 4,542 |
+| うちモデル + ポリシー + ファクトリ | 2,148（27ファイル） | 3,396（81ファイル） |
+| うちマイグレーション | 447 | 852 |
+| テスト | 11,579 行（567件） | 9,306 行（694件） |
+
+- Rust の本体は src/（単体テストの `tests.rs` を除く）、database/、resources/views/ を数えています。PHP の本体は app/、database/、routes/、resources/views/ の .php を数えています。
+- 共有の React ページ（約7,500行）はどちらにも含めていません。
+
+#### ビルドと開発ループ（中央値）
+
+| | Rust | PHP |
+|---|---:|---:|
+| 依存クレートを含むコールドビルド | 166.6 s | – |
+| アプリのフレッシュビルド（dev） | 139.4 s | – |
+| アプリのフレッシュビルド（release） | 152.9 s | – |
+| 1行編集後の `cargo build`（ドメイン / ハンドラ / モデル） | 5.0 s / 5.0 s / 4.8 s | – |
+| 編集後の `cargo check` | 1.19 s | – |
+| 編集後の静的解析 | `clippy` 6.82 s | PHPStan 0.68 s（キャッシュなし 2.27 s） |
+| 整形チェック | `cargo fmt --check` 0.14 s | Pint 0.09 s（キャッシュなし 3.65 s） |
+| 編集後の単体テストビルド | 2.25 s | – |
+| 編集後のフィーチャーテストビルド | 6.30 s | – |
+| 単体テストの実行 | 0.22 s（137件） | 0.15 s（194件） |
+| フィーチャーテストの実行 | 2.86 s（430件） | 14.9 s（500件） |
+| 編集 → 最初のレスポンス | 6.83 s | 0.014 s |
+| バイナリ（dev） | 198 MB | – |
+
+**フレッシュビルドについて**
+- Taskboard のフレッシュビルド（139秒）は、コード量が約3倍ある100リソースの複雑版（約3.5万行、46秒）より長くかかりました。
+- `-Z time-passes` で測った内訳は次のとおりです（[`results/taskboard-time-passes.txt`](results/taskboard-time-passes.txt)）。
+  - 型チェック 67秒（うちトレイト実装の重複検査（コヒーレンス）49.5秒）
+  - 借用チェック 56秒
+  - コード生成 4秒
+- 生成した複雑版は、リソース同士がほとんど参照し合いません。Taskboard は、モデル・アクション・イベント・ポリシーが互いに参照し合います。行数よりも、型の数や関係の複雑さが効いていると考えられます。ただし、どの型やマクロが重いのかまでは特定していません。
+
+**1行編集後のビルドについて**
+- どの層を編集しても約5秒でした。1つのクレートなので、ドメイン・ハンドラ・モデルのどこを変えても、同じ範囲が再コンパイルされるためです。
+- インクリメンタルコンパイルが効くので、フレッシュビルドの約28分の1で済みます。
+
+**テストについて**
+- フィーチャーテストの実行は、Rust が PHP の約5分の1の時間でした。
+- Rust はテストをスレッドで並列に実行し、PHP（`php artisan test`）は直列に実行します。どちらも既定の設定のままです。
+
+**編集からレスポンスまで**
+- PHP は編集が次のリクエストにそのまま反映されます（14ミリ秒）。Rust は再ビルドと再起動に約7秒かかりました。
+
+生データは [`results/taskboard.json`](results/taskboard.json) と [`results/taskboard.log`](results/taskboard.log) にあります。
+
+- コールドビルドの値は、最初の計測で測ったものです。この計測は、編集用のダミー関数が未使用として clippy に止められ、途中で失敗しました。
+- やり直した計測では、最初の計測で残った依存クレートのビルド結果を使ったため、コールドビルドの値として使えません。
+
 ### コード量（1リソース、空行を除く。React ページは両方同じなので除外）
 
 | 役割 | Rust | PHP |
@@ -140,6 +211,8 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 | `bench_devloop.py` | Rust の起動とリクエスト。PHP の編集→レスポンス、`route:list`、テスト |
 | `gen_workspace.py`, `bench_workspace.py` | N 個のリソースを K 個のクレートに分けたワークスペースの生成と計測 |
 | `bench_complex.py` | 複雑なワークロードの Rust と PHP の計測 |
+| `apps/taskboard/` | 実アプリ Taskboard（仕様、契約、Rust 版、PHP 版、差分の記録） |
+| `bench_taskboard.py` | Taskboard の Rust と PHP の計測 |
 | `e2e_rust.py` | Rust の編集 → ビルド → 再起動 → 初回応答を通しで計測 |
 | `results/` | 生データ（JSON）とログ |
 
@@ -165,6 +238,10 @@ python3 e2e_rust.py /tmp/rust-bench results/e2e_rust.json 0 10 25 50
 
 ```bash
 python3 bench_complex.py rust-app /tmp/complex results/complex.json 25 50 100
+```
+
+```bash
+python3 bench_taskboard.py /tmp/taskboard results/taskboard.json rust php
 ```
 
 `setup.sh` は次の準備をします。
