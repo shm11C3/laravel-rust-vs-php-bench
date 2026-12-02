@@ -11,7 +11,7 @@
 
 1リソースの中身は、モデル、マイグレーション、ファクトリ、7つのリソースアクション、バリデーション、Inertia + React ページ、フィーチャーテスト5件です。どの規模でも、両方の実装で全テスト（100リソースで502件）が通っています。
 
-グラフ付きのレポートは [`report.html`](report.html) です。ダウンロードしてブラウザで開いてください。
+グラフ付きのレポートは [shm11c3.github.io/laravel-rust-vs-php-bench/report.html](https://shm11c3.github.io/laravel-rust-vs-php-bench/report.html) で見られます（ソースは [`report.html`](report.html)）。
 
 ## 結果（中央値）
 
