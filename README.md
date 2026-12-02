@@ -298,6 +298,22 @@ core クレートだけをゼロからコンパイルし、rustc の `-Z self-pr
 - **行き先から循環へ戻れると、多対多の数に対して指数的に増え、8つで3分を超えます。**
 - **原因は、多対多そのものでも、循環そのものでもありません。** 多対多の行き先が、モデル全体をつなぐ循環に戻れることでした。Taskboard の多対多（タスクとラベル、プロジェクトとメンバー）は、どれもこの形です。
 
+**最小の再現**
+
+単独で動く再現を [`experiments/relation-graph-min`](experiments/relation-graph-min/src/lib.rs) に置きました。1ファイル118行で、ほかに依存するのは laravel-rust だけです。
+
+- 中身は8モデルです。各モデルは2つの親に `belongs_to` し、親の側から `has_many` で循環します。
+- そこに、多対多を4つ張っています。
+
+| 多対多（8モデル・親2つ） | `cargo check` |
+|---:|---:|
+| 0 | 0.8 s |
+| 2 | 1.7 s |
+| 3 | 3.8 s |
+| 4 | 10.1 s |
+
+親を3つにすると、多対多4つで5分を超えました。12モデル・親2つでは、233秒かかったあと、再帰の上限を超えるエラー（E0275）になりました。
+
 #### 対策を当てた結果: 多対多を中間テーブル経由のクエリにする
 
 [`apps/taskboard/rust-trimmed`](apps/taskboard/rust-trimmed) は、1クレート版から4つの `belongs_to_many` を外したものです。
@@ -435,6 +451,7 @@ core クレートだけをゼロからコンパイルし、rustc の `-Z self-pr
 | `apps/taskboard/` | 実アプリ Taskboard（仕様、契約、Rust 版、PHP 版、差分の記録） |
 | `apps/taskboard/rust-split/` | Taskboard の Rust 版を10クレートに分けたワークスペース |
 | `apps/taskboard/rust-trimmed/` | Taskboard の Rust 版から多対多の4リレーションを外し、中間テーブルへのクエリに置き換えた版 |
+| `experiments/relation-graph-min/` | 上の現象を、8モデル・118行の単独のクレートで再現したもの |
 | `experiments/relation-graph/` | Taskboard のモデルの関連だけを写したクレートで、コンパイル時間の原因を切り分ける実験 |
 | `bench_taskboard.py` | Taskboard の Rust（1クレート・分割版）と PHP の計測 |
 | `.github/workflows/bench-ci.yml`, `ci_timings.py` | CI（並列ジョブ）での計測と、ジョブ時間の集計 |
