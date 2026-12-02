@@ -362,7 +362,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </figcaption>
       <div class="chart" id="c-relations"></div>
     </figure>
-    <p>モデルの数や関連の数そのものではなく、逆向きの <code>has_many</code> で型が循環しているところに多対多が加わると、その数に対して急に増えます。マクロが生成する関数の多くは型引数を持つので、判定の結果が使い回されず、関数ごとに関連グラフ全体をたどり直していると考えられます（ここは推測です）。生成した100リソースの複雑版が速かったのは、各モデルが <code>User</code> にしか関連を持たず、循環も多対多もなかったためです。</p>
+    <p>モデルの数や関連の数そのものではなく、逆向きの <code>has_many</code> で型が循環しているところに多対多が加わると、その数に対して急に増えます。仕組みは、下のとおりフレームワークのコードで確かめました。生成した100リソースの複雑版が速かったのは、各モデルが <code>User</code> にしか関連を持たず、循環も多対多もなかったためです。</p>
     <p>多対多の行き先を変えて確かめました。元の多対多を外し、<code>has_many</code> の大きな循環だけを残した状態（1.9秒）から始めます。そこに、関連を持たない末端のモデルへの多対多を足していきました。比較として、末端のモデルに <code>belongs_to Project</code> を足し、末端から循環へ戻れるようにした場合も測りました。</p>
     <figure>
       <figcaption>
@@ -374,6 +374,24 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
     </figure>
     <p>行き先が循環の外なら、多対多を8つ足しても2.5秒のままです。行き先から循環へ戻れると、数に対して指数的に増え、8つで186秒になりました。原因は、多対多そのものでも循環そのものでもなく、多対多の行き先がモデル全体をつなぐ循環に戻れることでした。Taskboard の多対多は、どれもこの形です。</p>
     <p><strong>これはアプリの書き方ではなく、フレームワーク側の課題です。</strong> 再現に使ったクレートにはアプリのコードが1行もなく、28モデルと関連の宣言だけで43秒かかりました。タスクとラベルの多対多、プロジェクトとメンバーといった、ごく普通のスキーマをドキュメントどおりに宣言しただけです。時間を使っているのも、<code>#[model]</code> マクロが生成したコードでした。</p>
+    <h3>フレームワークのコードで確かめた原因</h3>
+    <p>laravel-rust 0.1.4 のソースを読み、書き換えて確かめました。<code>BelongsTo&lt;T&gt;</code> は <code>Option&lt;Box&lt;T&gt;&gt;</code>、<code>HasMany&lt;T&gt;</code> は <code>Option&lt;Vec&lt;T&gt;&gt;</code> を持ちます。一方、<code>BelongsToMany&lt;T, J = ()&gt;</code> だけは <code>Option&lt;Vec&lt;&lt;J as JoinItem&lt;T&gt;&gt;::Item&gt;&gt;</code> という、関連型の射影を含むフィールドを持っています。</p>
+    <p>この射影は <code>impl&lt;N: Send + Sync + 'static&gt; JoinItem&lt;N&gt; for ()</code> で <code>T</code> に正規化され、その際に <code>T: Send + Sync</code> の証明が必要になります。モデルの <code>Send</code> を判定している途中で多対多のフィールドに出会うと、行き先のモデルについて新しい証明が始まり、循環をもう一度たどります。多対多の数だけこれが入れ子になるので、時間が指数的に増えます。<code>BelongsTo</code> と <code>HasMany</code> には射影がないので、循環だけなら速いままです。</p>
+    <p>正規化のときに証明が始まらないよう、フレームワークの<a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/experiments/relation-graph-min/laravel-rust-database-0.1.4.patch">3か所を書き換え</a>ました。</p>
+    <ul class="points">
+      <li><code>JoinItem::Item</code> と <code>impl JoinItem&lt;N&gt; for ()</code> から、<code>Send + Sync</code> の条件を外す</li>
+      <li>多対多の型の <code>Slot</code> の impl に、条件を付け直す</li>
+    </ul>
+    <div class="table-wrap"><table>
+      <thead><tr><th>cargo check</th><th class="r">書き換え前</th><th class="r">書き換え後</th></tr></thead>
+      <tbody>
+        <tr><td>最小の再現（8モデル・多対多4・親2）</td><td class="r">10.1 s</td><td class="r"><b>1.0 s</b></td></tr>
+        <tr><td>8モデル・多対多4・親3</td><td class="r">300 s 以上</td><td class="r"><b>2.7 s</b></td></tr>
+        <tr><td>12モデル・多対多4・親2</td><td class="r">233 s 後に E0275</td><td class="r"><b>2.5 s</b></td></tr>
+        <tr><td>Taskboard（コードは元のまま）のフレッシュビルド</td><td class="r">139.4 s</td><td class="r"><b>24.6 s</b></td></tr>
+      </tbody>
+    </table></div>
+    <p>Taskboard はアプリのコードを変えずに、テスト567件と <code>clippy -D warnings</code> がすべて通りました。中間テーブルの列を読む多対多（<code>BelongsToMany&lt;Role, Membership&gt;</code>）の例もコンパイルできます。フレームワーク自身のテストは流していません。この現象は <a href="https://github.com/laravel/rust-framework/issues/545">laravel/rust-framework#545</a> として報告しています。</p>
     <h3>回避策: 多対多を宣言せず、中間テーブルを直接クエリする</h3>
     <p>問題の大きさを確かめるため、1クレート版から4つの <code>belongs_to_many</code> の宣言を外した版を作りました。テーブルとマイグレーションは変えていません。使われていなかった2つは宣言を消し、タスクとラベルの多対多は、同じ中間テーブル <code>task_labels</code> を手書きのクエリで読み書きするようにしました。<code>has_many</code> と <code>belongs_to</code> は残し、同じテストと lint が通ります。本体は109行増えました。</p>
     <p>これは、ビルド時間のためにフレームワークの標準的な書き方を捨てる回避策です。関連の宣言、eager loading、<code>attach</code>・<code>sync</code> の代わりに手書きのクエリを保守することになるので、推奨はしません。本来は、フレームワークが生成するコードの側で直すべき課題です。下の数字は、この問題がどれだけのビルド時間を占めているかを示すものとして見てください。</p>
@@ -517,7 +535,8 @@ public function store(PostRequest $request): RedirectResponse
     <ul class="points">
       <li><strong>フィーチャーテストは1バイナリにまとめる。</strong> 50リソースで、テストビルドが62秒から5秒、実行が14秒から2秒になりました。リソースが10個を超えたあたりから差が目立ちます。</li>
       <li><strong>編集中の確認は <code>cargo check</code>（rust-analyzer）で。</strong> 100リソースでも2秒、Taskboard で1.2秒です。</li>
-      <li><strong>laravel-rust 0.1.4 では、モデルの関連の宣言がコンパイルを重くする。</strong> 関連だけを写した28モデルのクレートでも、<code>cargo check</code> に43秒かかりました。多対多の宣言を避ける回避策を当てると、フレッシュビルドは139秒から18.5秒、CI はキャッシュありで5.6分から3.4分になります。ただしこれはフレームワークの書き方を捨てる回避策で、本来はフレームワーク側で直すべき課題です。</li>
+      <li><strong>laravel-rust 0.1.4 では、関連の循環の中の多対多がコンパイルを指数的に重くする。</strong> 原因は、多対多のフィールドの型に含まれる射影を正規化するたびに、<code>Send + Sync</code> の証明が入れ子で始まることでした。フレームワークの3か所を書き換えると、Taskboard はコードを変えずに139秒から24.6秒になりました。</li>
+      <li><strong>フレームワークが直るまでの回避策はあるが、推奨はしない。</strong> 多対多を宣言せず中間テーブルを直接クエリすると、フレッシュビルドは139秒から18.5秒、CI はキャッシュありで5.6分から3.4分になりました。ただし、フレームワークの標準的な書き方を捨てることになります。</li>
       <li><strong>フレッシュビルドは、行数より型の関係で重くなる。</strong> 1万行の Taskboard が、3.5万行の生成アプリより3倍遅くなりました。インクリメンタルなビルドは5秒前後に収まるので、日々の開発で効くのはフレッシュビルドが走る場面、つまり CI、ブランチの切り替え、依存の更新です。</li>
       <li><strong>CI は Rust のコンパイル時間で決まる。</strong> rust-cache が効くのは依存クレートだけです。PHP だけなら約45秒で終わります。</li>
       <li><strong>クレート分割の効き方は、重さがどこにあるかで決まる。</strong> 独立したリソースを並べた生成アプリでは、5〜10クレートでフレッシュビルドが半分以下になりました。Taskboard では重さが core のモデルに集中していて、分けてもフレッシュビルドは速くなりません。それでも、末端のハンドラの編集は5.0秒から1.8秒に縮みました。</li>

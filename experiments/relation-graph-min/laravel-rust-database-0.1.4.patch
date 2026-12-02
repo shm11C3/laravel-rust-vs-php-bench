@@ -1,0 +1,36 @@
+diff -ru a/src/model/join_row.rs b/src/model/join_row.rs
+--- a/src/model/join_row.rs	2026-12-02 23:52:52
++++ b/src/model/join_row.rs	2026-12-02 23:52:52
+@@ -177,7 +177,7 @@
+ )]
+ pub trait JoinItem<N>: Clone + Send + Sync + 'static {
+     /// The item the field holds for each related model.
+-    type Item: Send + Sync + 'static;
++    type Item: 'static;
+ 
+     /// The values that the relation's writes accept for a join row. They're [`Values`] without a
+     /// join row, or the [`JoinValues`] of the join row.
+@@ -200,7 +200,7 @@
+     fn __unwritten() -> Option<Self>;
+ }
+ 
+-impl<N: Send + Sync + 'static> JoinItem<N> for () {
++impl<N: 'static> JoinItem<N> for () {
+     type Item = N;
+     type Values = Values;
+ 
+diff -ru a/src/model/loaded.rs b/src/model/loaded.rs
+--- a/src/model/loaded.rs	2026-12-02 23:52:52
++++ b/src/model/loaded.rs	2026-12-02 23:52:52
+@@ -795,7 +795,10 @@
+             }
+         }
+ 
+-        impl<N: Model $(, $join: JoinItem<N>)?> Slot<N> for $name<N $(, $join)?> {
++        impl<N: Model $(, $join: JoinItem<N>)?> Slot<N> for $name<N $(, $join)?>
++        where
++            list!(@item N $($join)?): Send + Sync,
++        {
+             type Join = list!(@join $($join)?);
+ 
+             fn fill(&mut self, related: Vec<(N, Self::Join)>, _relation: &'static str) -> Result<()> {
