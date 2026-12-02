@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Board rules shared by the task endpoints (and later by automation rules):
+ * Board rules shared by the task endpoints and automation rules:
  * numbering, column placement, WIP limits, completion and recurrence.
  */
 class TaskBoard
@@ -71,15 +71,13 @@ class TaskBoard
     }
 
     /**
+     * Fields left out keep their values.
+     *
      * @param  array<string, mixed>  $attributes
      */
     public function update(Task $task, User $actor, array $attributes): void
     {
-        $task->fill([
-            ...$attributes,
-            'priority' => $attributes['priority'] ?? Priority::None,
-            'recurrence' => $attributes['recurrence'] ?? Recurrence::None,
-        ]);
+        $task->fill($attributes);
 
         $changes = [];
         foreach (array_keys($task->getDirty()) as $field) {

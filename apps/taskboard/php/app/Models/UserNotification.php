@@ -34,6 +34,31 @@ class UserNotification extends Model
     }
 
     /**
+     * Notifies the user about a task; comment notifications carry an excerpt of the comment.
+     */
+    public static function send(int $userId, NotificationKind $kind, Task $task, ?User $actor, ?string $excerpt = null): self
+    {
+        return static::create([
+            'user_id' => $userId,
+            'kind' => $kind,
+            'task_id' => $task->id,
+            'data' => [
+                'task_key' => $task->key,
+                'task_title' => $task->title,
+                'actor_name' => $actor?->name,
+                ...($excerpt === null ? [] : ['excerpt' => $excerpt]),
+            ],
+        ]);
+    }
+
+    public function markRead(): void
+    {
+        if ($this->read_at === null) {
+            $this->update(['read_at' => now()]);
+        }
+    }
+
+    /**
      * @param  Builder<self>  $query
      */
     #[Scope]

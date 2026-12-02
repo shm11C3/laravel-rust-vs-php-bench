@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreTaskRequest;
 use App\Http\Requests\UpdateTaskRequest;
+use App\Http\Resources\ActivityResource;
 use App\Http\Resources\TaskDetailResource;
 use App\Http\Resources\TaskSummaryResource;
-use App\Models\Activity;
 use App\Models\Attachment;
 use App\Models\Column;
 use App\Models\Comment;
@@ -107,13 +107,9 @@ class TaskController extends Controller
             'labels' => $this->labels($project),
             'columns' => $this->columns($project),
             'members' => $this->members($project),
-            'activities' => $task->activities()->with('user:id,name')->latest('id')->limit(20)->get()->map(fn (Activity $activity) => [
-                'id' => $activity->id,
-                'kind' => $activity->kind,
-                'properties' => $activity->properties,
-                'created_at' => $activity->created_at,
-                'user' => $activity->user?->toRef(),
-            ]),
+            'activities' => ActivityResource::collection(
+                $task->activities()->with('user:id,name')->latest()->latest('id')->limit(20)->get(),
+            )->resolve($request),
             'can' => [
                 'update' => $user->can('update', $task),
                 'comment' => $user->can('comment', $task),
@@ -135,7 +131,7 @@ class TaskController extends Controller
 
     public function update(UpdateTaskRequest $request, Task $task): RedirectResponse
     {
-        $this->board->update($task, $request->user(), $request->validated());
+        $this->board->update($task, $request->user(), $request->taskAttributes());
 
         return redirect()->route('tasks.show', $task)->with('success', 'Task updated.');
     }

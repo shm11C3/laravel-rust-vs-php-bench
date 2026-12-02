@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Priority;
 use App\Enums\Recurrence;
+use App\Events\CommentPosted;
 use App\Models\Concerns\HasPosition;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property-read string $key e.g. "WEB-12"
@@ -176,6 +178,23 @@ class Task extends Model
     protected function key(): Attribute
     {
         return Attribute::get(fn (): string => sprintf('%s-%d', $this->project->key, $this->number));
+    }
+
+    /**
+     * Posts a comment, records its mentions and makes the author a watcher.
+     */
+    public function postComment(User $author, string $body): Comment
+    {
+        return DB::transaction(function () use ($author, $body) {
+            $comment = $this->comments()->create(['user_id' => $author->id, 'body' => $body]);
+
+            $mentioned = $comment->syncMentions();
+            $this->watchers()->syncWithoutDetaching([$author->id]);
+
+            CommentPosted::dispatch($comment, $mentioned);
+
+            return $comment;
+        });
     }
 
     public function isCompleted(): bool

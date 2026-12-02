@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Events\CommentEdited;
-use App\Events\CommentPosted;
 use App\Http\Requests\StoreCommentRequest;
 use App\Http\Requests\UpdateCommentRequest;
 use App\Models\Comment;
@@ -16,17 +15,7 @@ class CommentController extends Controller
 {
     public function store(StoreCommentRequest $request, Task $task): RedirectResponse
     {
-        DB::transaction(function () use ($request, $task) {
-            $comment = $task->comments()->create([
-                'user_id' => $request->user()->id,
-                'body' => $request->validated('body'),
-            ]);
-
-            $mentioned = $comment->syncMentions();
-            $task->watchers()->syncWithoutDetaching([$request->user()->id]);
-
-            CommentPosted::dispatch($comment, $mentioned);
-        });
+        $task->postComment($request->user(), $request->validated('body'));
 
         return redirect()->route('tasks.show', $task)->with('success', 'Comment posted.');
     }

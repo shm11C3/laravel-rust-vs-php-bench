@@ -33,6 +33,16 @@ class Webhook extends Model
         return $this->hasMany(WebhookDelivery::class);
     }
 
+    /**
+     * The five latest delivery attempts.
+     *
+     * @return HasMany<WebhookDelivery, $this>
+     */
+    public function recentDeliveries(): HasMany
+    {
+        return $this->deliveries()->latest('attempted_at')->latest('id')->limit(5);
+    }
+
     public static function generateSecret(): string
     {
         return bin2hex(random_bytes(32));

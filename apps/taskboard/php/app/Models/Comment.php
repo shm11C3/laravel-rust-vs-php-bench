@@ -71,6 +71,14 @@ class Comment extends Model
     }
 
     /**
+     * The first 100 characters of the body, with "..." when it was cut.
+     */
+    public function excerpt(): string
+    {
+        return mb_strlen($this->body) > 100 ? mb_substr($this->body, 0, 100).'...' : $this->body;
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

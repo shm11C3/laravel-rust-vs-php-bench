@@ -50,3 +50,85 @@
 - **チェックリスト:** 項目を削除したら、残りの position を振り直します。
 - **Tasks/Show の並び:** コメントと添付は古い順、サブタスクは番号の昇順、ウォッチャーは名前順です。作業時間の一覧は spent_on の降順、次に id の降順です。
 - **`can` 系の値:** `can_edit`、`can_delete`、`can.update` はエンドポイントと同じポリシーで決めるので、アーカイブ済みプロジェクトでは false になります。
+
+## フェーズ3
+
+- **リスナーの実行方式:** 活動ログ（`RecordActivity`）、自動化（`RunAutomationRules`）、Webhook の投入（`QueueWebhookDeliveries`）は、コミット後に同じプロセスで同期実行します。通知とメール（`SendNotifications`）はキューに入るリスナーです。メールはすべて通常の Mailable で、キューに入るリスナーやジョブの中から送ります。
+- **自動化の連鎖の数え方:** ルールの実行中に起きたイベントを見分けるため、自動化サービスはシングルトンで入れ子の深さを数えます（そのため自動化のリスナーは同期実行です）。
+- **TaskBoard::update:** 渡さなかった項目は今の値のままにしました（自動化の set_priority で使うため）。編集フォームで priority / recurrence が null や省略なら none にする処理は `UpdateTaskRequest` に移しました。HTTP の挙動は変わりません。
+- **jsonb のキー順:** PostgreSQL の jsonb はオブジェクトのキーを並べ替えます（例: `{field, value, operator}`）。値は同じです。
+- **既定の `inspire` コマンド:** `routes/console.php` から外し、スケジュールだけにしました。
+
+### 契約があいまいな点の解釈
+
+- **活動ログ:**
+  - properties は契約どおりです。task_moved の from_column / to_column は列 ID です。項目のない種類（task_created など）は空のオブジェクトにします。JSON の `properties` は常にオブジェクト（`{}`）で出します。Tasks/Show の activities も同じ形にそろえ、並びは created_at の降順、次に id の降順です。
+  - member_joined は組織単位で、project_id と task_id は null、user_id は参加した人です。そのためプロジェクトの活動一覧には出ません。
+  - TaskReopened は活動ログだけに記録します（Webhook のイベント名がないため）。CommentEdited は活動ログにも Webhook にも出しません。
+- **通知:**
+  - task_assigned は、担当者が null でなく、操作した人と違うときだけ送ります。自動化の set_assignee でも同じです。
+  - mentioned は、CommentPosted のメンションと CommentEdited の新しいメンションに送ります。通知とメールの actor_name はコメントの作成者です（admin が編集した場合も）。
+  - commented は、作成者とメンションされた人を除くウォッチャー全員に送ります。メールは送りません。プロジェクトを見られなくなったウォッチャーも除きません。
+  - data は `{task_key, task_title, actor_name}` です。excerpt は mentioned と commented だけに付け、本文の先頭100文字（コードポイント）で、長ければ末尾に `...` を付けます。due_soon の actor_name は null です。
+- **通知の一覧と既読:**
+  - 一覧の並びは、未読が先、次に created_at の降順、次に id の降順です。ダッシュボードは既読・未読を問わず created_at の降順、次に id の降順で5件です。
+  - 既読済みの1件をもう一度既読にしても read_at は変えません。存在しない notification_id は 404、整数でなければ `notification_id` エラーです。
+- **活動一覧:** created_at の降順、次に id の降順です。
+- **保存フィルタ:**
+  - filters は必須ですが、空のオブジェクト `{}` は許します（未完了タスクの既定の一覧を表します）。
+  - キーは6つに限ります。知らないキーは `filters` エラーです。値は文字列で200字以内とし、違反は `filters.{キー}` エラーです。null の値は保存しません。
+  - 作成は「プロジェクトを見る」で、アーカイブ済みでもできます（個人の設定のため）。一覧は name の昇順です。
+- **作業時間レポート:**
+  - from / to は `YYYY-MM-DD` だけを受け付けます。片方だけ送られたときは、to の既定が今日、from の既定が to の27日前です。
+  - 期間の日数は両端を含めて数え、366日までは許します（367日から `to` エラー）。
+  - 集計の対象は、プロジェクトのタスク（サブタスクを含む）の作業時間のうち、spent_on が期間内のものです。ラベルは今付いているものを使います。今はメンバーでないユーザーも by_user に出します。
+  - 同じ分数の並びは id の昇順です。ラベルなしの行は、同じ分数のラベルの後ろに置きます。ラベルなしの作業時間がなければ、その行は出しません。
+  - by_week は、期間と重なる週の月曜日をすべて出します（最初の week_start は from より前のことがあります）。数えるのは期間内の作業時間だけです。
+- **エクスポート:**
+  - status は null か省略なら all、不正なら `status` エラーです。
+  - CSV はサブタスクを含めて number の昇順に並べます。ファイル名の時刻はジョブ実行時の UTC です。
+  - 引用符で囲むのは `,` `"` CR LF を含むフィールドだけで、`"` は2つ重ねます。行末は `\n` です。
+  - 各列の値:
+    - assignee は名前、due_on は `YYYY-MM-DD`、空なら空文字にします。
+    - completed_at は UTC の `YYYY-MM-DDTHH:MM:SSZ` です。
+    - labels はラベル名を名前順に `;` でつなぎます。
+  - ダウンロード用のエンドポイントがないので、ExportReadyMail に CSV を添付します。
+- **自動化ルールの画面と入力:**
+  - 画面の props:
+    - rules は id 順です。
+    - projects は組織の全プロジェクト（private とアーカイブ済みを含む）を名前順に並べます。columns は位置順の {id, name}、labels は名前順です。
+    - members は guest を含む組織の全メンバーを名前順に並べます。
+  - enabled は任意です。作成では省略すると true、更新では省略すると今の値のままです。conditions は必須の配列で、空でもかまいません。actions は1件以上です。
+  - value の検証は is / is_not の条件にだけ行います。is_set / is_not_set の value は無視し、null で保存します。条件の assignee の null は「担当者なし」を表します。
+  - project_id が無効なときは、ラベルと列の所属は検証しません（`project_id` エラーだけを出します）。
+  - post_comment は前後の空白を除いてから1〜1000字で検証します。保存する値は、ID を整数、priority とコメントを文字列にそろえます。
+- **自動化の実行:**
+  - is_set は、priority なら none 以外、label なら何か付いている、column なら常に真、assignee なら担当者ありです。
+  - 各ルールは id 順に、それより前のルールのアクションを反映した今のタスクで評価します。
+  - アクションの扱い:
+    - set_assignee の null は担当を外します。担当者にできる人（プロジェクトを見られる guest 以外のメンバー）でなければ飛ばします。
+    - add_label は、ラベルがプロジェクトに残っていなければ飛ばし、付いていれば何もしません。
+    - move_to_column は、列がなければ飛ばし、今の列と同じなら何もしません。WIP は無視し、末尾に置きます。done 列なら完了扱いです。
+    - post_comment は、きっかけのユーザーがコメントのエンドポイントで投稿したのと同じに扱います（メンション、ウォッチャー登録、CommentPosted）。
+  - 連鎖: アクションが起こしたイベントは、種類を問わず（ルールが完了させた繰り返しタスクの task_created も含めて）1段だけルールを起動します。
+  - due_soon のアクションは担当者を操作した人として実行します。
+- **Webhook:**
+  - occurred_at は `2026-12-02T10:00:00.000000Z` の形（UTC、ISO 8601）です。
+  - data はページの props と同じ規則で書き出したレコードです。
+    - タスクは全列と key です。
+    - コメントと添付は全列です（添付は path を含みます）。
+    - member.joined はメンバーシップの全列と user {id, name, email} です。
+  - 本文はスラッシュと Unicode をエスケープしない JSON で、送った本文そのものに署名します。
+  - DeliverWebhook は再試行の待ちを10秒、60秒にしました。接続できない場合やタイムアウトでも WebhookDelivery を記録し、status_code は null です。実行時に無効になっていた Webhook には送らず、記録もしません。削除された Webhook のジョブは捨てます。
+  - 入力: events の重複と不明な値は `events.N` エラーです。enabled は任意で、作成時の既定は true です。secret はどの画面にも出しません。
+  - 一覧: Webhook は id 順です。recent_deliveries は attempted_at の降順、次に id の降順で5件で、配信行の全列を出します。
+- **ダッシュボード:**
+  - 対象は今見られるプロジェクトのタスクだけです（アーカイブ済みは含めます）。
+  - 並びはどれも due_on の昇順（null は最後）、次に id の昇順です。overdue と due_this_week は件数を制限しません。
+  - organizations は名前順です（大文字小文字を区別しない自然順）。
+- **期限リマインド:**
+  - 「明日」は担当者のタイムゾーンで決めます。アーカイブ済みプロジェクトのタスクは対象外で、そのルールも動きません。
+  - 同じ日に2回実行すると2回送ります。
+- **週次ダイジェスト:**
+  - 実行時刻から UTC で先週の月〜日を決めます。
+  - プロジェクト別の合計は、分の降順、次にプロジェクト名の昇順で、key と name を付けます。今アクセスできるかどうかは問いません。

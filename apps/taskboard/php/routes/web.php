@@ -1,21 +1,27 @@
 <?php
 
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\AutomationRuleController;
 use App\Http\Controllers\ChecklistItemController;
 use App\Http\Controllers\ColumnController;
 use App\Http\Controllers\ColumnPositionController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\InvitationAcceptanceController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\MembershipController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\NotificationReadController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\ProjectArchiveController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectMemberController;
+use App\Http\Controllers\SavedFilterController;
 use App\Http\Controllers\SubtaskController;
 use App\Http\Controllers\TaskAssignmentController;
 use App\Http\Controllers\TaskCompletionController;
@@ -24,6 +30,8 @@ use App\Http\Controllers\TaskLabelController;
 use App\Http\Controllers\TaskMoveController;
 use App\Http\Controllers\TaskWatcherController;
 use App\Http\Controllers\TimeEntryController;
+use App\Http\Controllers\TimeReportController;
+use App\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -70,4 +78,16 @@ Route::middleware('auth')->group(function () {
     Route::resource('tasks.time-entries', TimeEntryController::class)->shallow()->only(['index', 'store', 'destroy']);
     Route::post('tasks/{task}/watcher', [TaskWatcherController::class, 'store'])->name('tasks.watcher.store');
     Route::delete('tasks/{task}/watcher', [TaskWatcherController::class, 'destroy'])->name('tasks.watcher.destroy');
+
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notification-reads', [NotificationReadController::class, 'store'])->name('notification-reads.store');
+    Route::delete('notification-reads/{notification}', [NotificationReadController::class, 'destroy'])->name('notification-reads.destroy');
+
+    Route::get('projects/{project}/activities', [ActivityController::class, 'index'])->name('projects.activities.index');
+    Route::resource('projects.saved-filters', SavedFilterController::class)->shallow()->only(['index', 'store', 'destroy']);
+    Route::get('projects/{project}/time-report', [TimeReportController::class, 'show'])->name('projects.time-report.show');
+    Route::post('projects/{project}/exports', [ExportController::class, 'store'])->name('projects.exports.store');
+
+    Route::resource('organizations.automation-rules', AutomationRuleController::class)->shallow()->only(['index', 'store', 'update', 'destroy']);
+    Route::resource('organizations.webhooks', WebhookController::class)->shallow()->only(['index', 'store', 'update', 'destroy']);
 });
