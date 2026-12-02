@@ -111,10 +111,14 @@ jobs:
           cp -a overlay/. app/
       - name: Configure app
         run: cp "$APP_DIR/.env.example" "$APP_DIR/.env"
+      - name: Locate Composer cache
+        id: composer-cache
+        working-directory: ${{ env.APP_DIR }}
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
-          path: ~/.composer/cache
-          key: composer-${{ hashFiles(format('{0}/composer.lock', inputs.target == 'taskboard' && 'apps/taskboard/php' || 'php-app')) }}
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ inputs.target }}-${{ matrix.task }}-${{ hashFiles(format('{0}/composer.lock', inputs.target == 'taskboard' && 'apps/taskboard/php' || 'php-app')) }}
       - name: Start Postgres
         if: matrix.task == 'feature'
         run: |
