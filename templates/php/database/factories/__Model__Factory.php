@@ -2,11 +2,12 @@
 
 namespace Database\Factories;
 
+use App\Models\__Model__;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<\App\Models\__Model__>
+ * @extends Factory<__Model__>
  */
 class __Model__Factory extends Factory
 {

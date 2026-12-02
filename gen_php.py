@@ -66,6 +66,19 @@ def render(text, noun):
     )
 
 
+def sort_imports(text):
+    """Sort each block of top-level `use` lines, as Pint's ordered_imports expects after renaming."""
+    lines, out, block = text.split("\n"), [], []
+    for line in lines + [""]:
+        if line.startswith("use ") and line.endswith(";"):
+            block.append(line)
+            continue
+        out.extend(sorted(block, key=str.lower))
+        block = []
+        out.append(line)
+    return "\n".join(out[:-1])
+
+
 def template_files(root_dir):
     files = {}
     for root, _, names in os.walk(root_dir):
@@ -96,7 +109,8 @@ def main():
             with open(source) as f:
                 text = f.read()
             with open(dest, "w") as f:
-                f.write(render(text, noun))
+                text = render(text, noun)
+                f.write(sort_imports(text) if dest.endswith(".php") else text)
 
     controllers = sorted(noun.capitalize() for noun in nouns)
     os.makedirs(os.path.join(out, "routes"), exist_ok=True)

@@ -9,6 +9,7 @@ usage: python3 gen_rust.py <pristine-app-dir> <out-dir> <N> [--per-file-tests] [
 
 import os
 import shutil
+import subprocess
 import sys
 
 from nouns import NOUNS
@@ -52,6 +53,25 @@ def wire_complex_modules(out, nouns):
             lib += f"pub mod {module};\n"
     with open(os.path.join(out, "src/lib.rs"), "w") as f:
         f.write(lib)
+
+
+# The skeleton runs clippy::pedantic with -D warnings in CI; these three don't fit generated handlers...
+LINT_ALLOWS = """missing_errors_doc = "allow"
+must_use_candidate = "allow"
+unused_async = "allow"
+"""
+
+
+def finish(out):
+    manifest = os.path.join(out, "Cargo.toml")
+    with open(manifest) as f:
+        text = f.read()
+    if "missing_errors_doc" not in text:
+        text = text.replace("[lints.clippy]\n", "[lints.clippy]\n" + LINT_ALLOWS, 1)
+        with open(manifest, "w") as f:
+            f.write(text)
+    if shutil.which("cargo"):
+        subprocess.run(["cargo", "fmt"], cwd=out, check=True)
 
 
 def main():
@@ -124,6 +144,8 @@ def main():
     if single_test_binary and nouns:
         with open(os.path.join(out, "tests/resources/main.rs"), "w") as f:
             f.write("".join(f"mod {r};\n" for r in resources))
+
+    finish(out)
 
 
 if __name__ == "__main__":

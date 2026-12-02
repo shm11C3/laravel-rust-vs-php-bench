@@ -19,12 +19,16 @@ done
 
 docker build -t bench-php php-image
 docker volume create bench-php-app >/dev/null
-docker run --rm -v bench-php-app:/app -w /app bench-php sh -c '
+# php-app/ is laravel/laravel with inertia-laravel and Larastan, locked by composer.lock.
+docker run --rm -v bench-php-app:/app -v "$PWD/php-app:/src:ro" -w /app bench-php sh -c '
   test -d base && exit 0
-  composer create-project --no-interaction --prefer-dist laravel/laravel base
+  cp -a /src base
   cd base
-  composer require --no-interaction laravel/framework:13.45.0 inertiajs/inertia-laravel:3.8.0
-  php artisan inertia:middleware
+  composer install --no-interaction --no-progress
+  cp .env.example .env
+  php artisan key:generate
+  touch database/database.sqlite
+  php artisan migrate --force
 '
 
 if [ ! -f rust-app/.env ]; then

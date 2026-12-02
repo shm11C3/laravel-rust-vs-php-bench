@@ -51,7 +51,7 @@ async fn users_can_update_a___model__(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let __model__ = __Model__::factory().for_(__Model__::user, &user).create().await?;
 
-    app.put(&format!("/__models__/{}", __model__.id))
+    app.put(format!("/__models__/{}", __model__.id))
         .acting_as(&user)
         .form([("title", "Updated"), ("body", "New body.")])
         .await
@@ -67,7 +67,7 @@ async fn users_can_update_a___model__(app: Application) -> laravel::Result<()> {
 async fn __models___can_be_deleted(app: Application) -> laravel::Result<()> {
     let __model__ = __Model__::factory().create().await?;
 
-    app.delete(&format!("/__models__/{}", __model__.id)).await.assert_redirect();
+    app.delete(format!("/__models__/{}", __model__.id)).await.assert_redirect();
 
     app.assert_model_missing(&__model__).await;
 
