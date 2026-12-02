@@ -1,0 +1,15 @@
+# experiments/relation-graph/run.sh — cargo check of a crate holding only Taskboard's 28 models with their
+# relation fields and foreign keys (no other columns, methods or code). Apple M4, rustc 1.99.1, laravel-rust 0.1.4.
+none (no relations): 1.43s 1.23s
+belongs_to_only (49): 1.52s 1.49s
+no_has_many (belongs_to 49 + belongs_to_many 4): 1.52s 1.56s
+no_belongs_to_many (belongs_to 49 + has_many 33): 1.86s 1.86s
+full with only Label.tasks: 2.44s
+full with only Organization.members: 2.31s
+full with only Project.members: 2.32s
+full with only Task.labels: 2.48s
+full with Label.tasks,Task.labels: 4.33s
+full with Organization.members,Project.members: 2.36s
+full with Label.tasks,Project.members: 7.62s
+full with Label.tasks,Task.labels,Project.members: 24.92s
+full (belongs_to 49 + has_many 33 + belongs_to_many 4): 43.05s 42.71s

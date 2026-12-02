@@ -314,7 +314,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
         <tr><td>編集 → 最初のレスポンス</td><td class="r">6.83 s</td><td class="r">0.014 s</td></tr>
       </tbody>
     </table></div>
-    <p>Taskboard のフレッシュビルド（139秒）は、コード量が約3倍ある100リソースの複雑版（約3.5万行、46秒）より長くかかりました。rustc の <code>-Z time-passes</code> で内訳を見ると、コード生成は4秒ほどで、ほとんどが型チェックと借用チェックでした。生成した複雑版はリソース同士がほとんど参照し合いませんが、Taskboard はモデル・アクション・イベント・ポリシーが互いに参照し合います。行数より、型の数や関係の複雑さが効いていると考えられます。ただし、どの型やマクロが重いのかまでは特定していません。</p>
+    <p>Taskboard のフレッシュビルド（139秒）は、コード量が約3倍ある100リソースの複雑版（約3.5万行、46秒）より長くかかりました。rustc の <code>-Z time-passes</code> で内訳を見ると、コード生成は4秒ほどで、ほとんどが型チェックと借用チェックでした。生成した複雑版はリソース同士がほとんど参照し合いませんが、Taskboard はモデル・アクション・イベント・ポリシーが互いに参照し合います。行数より型の関係の複雑さが効いていて、原因はモデルの関連の循環と多対多の組み合わせでした（下の「core が重い原因」）。</p>
     <figure>
       <figcaption>
         <span class="title">Taskboard のクレートをゼロからコンパイルしたときの内訳（rustc のパス、秒）</span>
@@ -345,6 +345,25 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </tbody>
     </table></div>
     <p>フレッシュビルド143秒のうち127秒が core のコンパイルで、残りの9クレートは各2〜6秒で、core のあと約16秒で終わりました。重さは core に集中していて、分割してもフレッシュビルドは速くなりません。一方、末端のハンドラを編集したときの build は5.0秒から1.8秒に、レスポンスまでは6.8秒から3.7秒に縮みました。core を編集したときは下流の9クレートが再コンパイルされるので、遅くなります。</p>
+    <h3>core が重い原因: モデルの関連の循環と多対多</h3>
+    <p>core だけを rustc の <code>-Z self-profile</code> で計測すると、時間の約85%がトレイト解決でした。内訳は次の4つです。</p>
+    <ul class="points">
+      <li><code>&lt;モデル as Send&gt;</code> の証明: 56秒</li>
+      <li>多対多の中間テーブルの行の型（<code>JoinItem::Item</code>）の正規化: 46秒</li>
+      <li>コード生成時の impl の選択: 19秒</li>
+      <li>マクロが生成した impl と、トレイトの定義との照合: 17秒</li>
+    </ul>
+    <p>遅い判定は、<code>#[model]</code> マクロが生成するリレーションのアクセサなどで起き、どれも1件あたり約0.77秒でした。モデルはリレーションのフィールドに相手のモデルを持つので、<code>Send</code> を示すには関連でつながったモデルをたどる必要があります。</p>
+    <p>Taskboard の28モデルを、関連のフィールドと外部キーだけ写したクレートで切り分けました。ほかのコードは持たせていません。</p>
+    <figure>
+      <figcaption>
+        <span class="title">関連だけを写した28モデルの cargo check（秒）</span>
+        <span class="sub">ほかの列・メソッド・コードは持たない。has_many による型の循環と belongs_to_many（多対多）がそろうと急に増える。</span>
+      </figcaption>
+      <div class="chart" id="c-relations"></div>
+    </figure>
+    <p>モデルの数や関連の数そのものではなく、逆向きの <code>has_many</code> で型が循環しているところに多対多が加わると、その数に対して急に増えます。マクロが生成する関数の多くは型引数を持つので、判定の結果が使い回されず、関数ごとに関連グラフ全体をたどり直していると考えられます。生成した100リソースの複雑版が速かったのは、各モデルが <code>User</code> にしか関連を持たず、循環も多対多もなかったためです。対策の候補は、多対多を中間テーブルのモデルを通したクエリで書くことと、逆向きの <code>has_many</code> を使うものだけに絞ることです（実アプリでは未検証）。</p>
+    <p class="src">実験: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/experiments/relation-graph"><code>experiments/relation-graph/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-core-self-profile.txt"><code>results/taskboard-core-self-profile.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/relation-graph.txt"><code>results/relation-graph.txt</code></a></p>
     <p class="src">アプリと計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust"><code>apps/taskboard/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/php"><code>apps/taskboard/php/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust-split"><code>apps/taskboard/rust-split/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/SPEC.md"><code>apps/taskboard/SPEC.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/CONTRACT.md"><code>apps/taskboard/CONTRACT.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_taskboard.py"><code>bench_taskboard.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard.json"><code>results/taskboard.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-time-passes.txt"><code>results/taskboard-time-passes.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-split.log"><code>results/taskboard-split.log</code></a></p>
   </section>
 
@@ -462,9 +481,10 @@ public function store(PostRequest $request): RedirectResponse
     <ul class="points">
       <li><strong>フィーチャーテストは1バイナリにまとめる。</strong> 50リソースで、テストビルドが62秒から5秒、実行が14秒から2秒になりました。リソースが10個を超えたあたりから差が目立ちます。</li>
       <li><strong>編集中の確認は <code>cargo check</code>（rust-analyzer）で。</strong> 100リソースでも2秒、Taskboard で1.2秒です。</li>
+      <li><strong>モデルの関連の循環と多対多が、コンパイルを重くする。</strong> 関連だけを写した28モデルのクレートでも、<code>cargo check</code> に43秒かかりました。多対多を外すと1.9秒です。モデルの設計がビルド時間に直接効きます。</li>
       <li><strong>フレッシュビルドは、行数より型の関係で重くなる。</strong> 1万行の Taskboard が、3.5万行の生成アプリより3倍遅くなりました。インクリメンタルなビルドは5秒前後に収まるので、日々の開発で効くのはフレッシュビルドが走る場面、つまり CI、ブランチの切り替え、依存の更新です。</li>
       <li><strong>CI は Rust のコンパイル時間で決まる。</strong> rust-cache が効くのは依存クレートだけです。PHP だけなら約45秒で終わります。</li>
-      <li><strong>クレート分割の効き方は、重さがどこにあるかで決まる。</strong> 独立したリソースを並べた生成アプリでは、5〜10クレートでフレッシュビルドが半分以下になりました。Taskboard では重さが core（モデル・イベント・純粋関数）に集中していて、分けてもフレッシュビルドは速くなりません。それでも、末端のハンドラの編集は5.0秒から1.8秒に縮みました。</li>
+      <li><strong>クレート分割の効き方は、重さがどこにあるかで決まる。</strong> 独立したリソースを並べた生成アプリでは、5〜10クレートでフレッシュビルドが半分以下になりました。Taskboard では重さが core のモデルに集中していて、分けてもフレッシュビルドは速くなりません。それでも、末端のハンドラの編集は5.0秒から1.8秒に縮みました。</li>
       <li><strong>PHP の速さは、ビルドがないことから来ている。</strong> その代わり、型の間違いは実行するまでわかりません。静的解析（PHPStan）を入れても、編集後は0.7秒、キャッシュなしでも2.3秒でした。</li>
       <li><strong>macOS の初回実行の検査で、再ビルドのたびに1〜2秒かかる。</strong> システム設定の「プライバシーとセキュリティ」→「デベロッパツール」にターミナルを追加すると、この検査を省けることがあります（今回は未検証）。</li>
     </ul>
@@ -687,6 +707,21 @@ ganttChart('c-split', {
     { name: 'api', start: 137.7, dur: 3.0, color: '--rust-single' },
     { name: 'listeners', start: 137.7, dur: 2.5, color: '--rust-single' },
     { name: 'アプリ本体', start: 140.4, dur: 3.1, color: '--rust-single' },
+  ],
+});
+barChart('c-relations', {
+  label: '関連の種類ごとの cargo check の時間', max: 45, step: 5, fmt: (v) => `${v.toFixed(1)}s`,
+  groups: [
+    { bars: [
+      { name: '関連なし', color: '--rust-single', value: 1.3 },
+      { name: 'belongs_to だけ', color: '--rust-single', value: 1.5 },
+      { name: '+ 多対多 4（循環なし）', tip: 'belongs_to + belongs_to_many 4個', color: '--rust-single', value: 1.5 },
+      { name: '+ has_many（循環）', tip: 'belongs_to + has_many 33個', color: '--rust-single', value: 1.9 },
+      { name: '循環 + 多対多 1', tip: 'has_many の循環 + belongs_to_many 1個', color: '--rust', value: 2.4 },
+      { name: '循環 + 多対多 2', tip: 'has_many の循環 + belongs_to_many 2個（最大）', color: '--rust', value: 7.6 },
+      { name: '循環 + 多対多 3', tip: 'has_many の循環 + belongs_to_many 3個', color: '--rust', value: 24.9 },
+      { name: '実物どおり（多対多 4）', tip: 'has_many の循環 + belongs_to_many 4個', color: '--rust', value: 42.9 },
+    ] },
   ],
 });
 barChart('c-ci', {
