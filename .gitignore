@@ -5,3 +5,9 @@ __pycache__/
 /rust-app/target
 /rust-app/node_modules
 /rust-app/.env
+/apps/taskboard/rust/target
+/apps/taskboard/rust/node_modules
+/apps/taskboard/rust/.env
+/apps/taskboard/php/vendor
+/apps/taskboard/php/node_modules
+/apps/taskboard/php/.env

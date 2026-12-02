@@ -1,0 +1,281 @@
+export type Role = 'owner' | 'admin' | 'member' | 'guest';
+export type Plan = 'free' | 'team' | 'business';
+export type Visibility = 'organization' | 'private';
+export type Priority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+export type TaskStatus = 'open' | 'done' | 'all';
+export type DueFilter = 'overdue' | 'today' | 'week' | 'none';
+
+export const roles: Role[] = ['owner', 'admin', 'member', 'guest'];
+export const plans: Plan[] = ['free', 'team', 'business'];
+export const priorities: Priority[] = ['none', 'low', 'medium', 'high', 'urgent'];
+export const recurrences: Recurrence[] = ['none', 'daily', 'weekly', 'monthly'];
+
+export interface AuthUser {
+    id: number;
+    name: string;
+    email: string;
+    timezone: string;
+}
+
+export interface SharedProps {
+    [key: string]: unknown;
+    auth: { user: AuthUser | null };
+    flash?: { success?: string | null } | null;
+    unread_notifications: number;
+}
+
+export interface UserRef {
+    id: number;
+    name: string;
+}
+
+export interface UserWithEmail extends UserRef {
+    email: string;
+}
+
+export interface LabelRef {
+    id: number;
+    name: string;
+    color: string;
+}
+
+export interface TaskRef {
+    id: number;
+    key: string;
+    title: string;
+}
+
+export interface Organization {
+    id: number;
+    name: string;
+    slug: string;
+    plan: Plan;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface OrganizationRef {
+    id: number;
+    name: string;
+}
+
+export interface Project {
+    id: number;
+    organization_id: number;
+    key: string;
+    name: string;
+    description: string | null;
+    visibility: Visibility;
+    lead_id: number | null;
+    next_task_number: number;
+    archived_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+/** The minimum every project-scoped page receives, so shared navigation can rely on it. */
+export interface ProjectRef {
+    id: number;
+    key: string;
+    name: string;
+    organization_id: number;
+    archived_at: string | null;
+}
+
+export interface ColumnRef {
+    id: number;
+    name: string;
+    position?: number;
+    wip_limit?: number | null;
+    is_done?: boolean;
+}
+
+export interface TaskSummary {
+    id: number;
+    number: number;
+    key: string;
+    title: string;
+    priority: Priority;
+    column_id: number;
+    assignee: UserRef | null;
+    due_on: string | null;
+    position: number;
+    completed_at: string | null;
+    parent_id: number | null;
+    labels: LabelRef[];
+    subtasks_count: number;
+    comments_count: number;
+}
+
+export interface TaskDetail extends TaskSummary {
+    description: string | null;
+    estimate_minutes: number | null;
+    recurrence: Recurrence;
+    reporter: UserRef;
+    parent: TaskRef | null;
+    column: { id: number; name: string };
+}
+
+export interface PaginationLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+    page?: number | null;
+}
+
+export interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from?: number | null;
+    to?: number | null;
+    links: PaginationLink[];
+}
+
+export interface Activity {
+    id: number;
+    kind: string;
+    properties: Record<string, unknown> | null;
+    created_at: string;
+    user: UserRef | null;
+    task?: TaskRef | null;
+}
+
+export interface NotificationData {
+    task_key?: string;
+    task_title?: string;
+    actor_name?: string;
+    excerpt?: string | null;
+}
+
+export interface UserNotification {
+    id: number;
+    kind: string;
+    data: NotificationData | null;
+    read_at: string | null;
+    created_at: string;
+    task: TaskRef | null;
+}
+
+export type TaskFilterKey = 'assignee' | 'label' | 'priority' | 'due' | 'q' | 'status';
+export const taskFilterKeys: TaskFilterKey[] = ['assignee', 'label', 'priority', 'due', 'q', 'status'];
+export type TaskFilters = Partial<Record<TaskFilterKey, string | number | null>>;
+
+export interface SavedFilter {
+    id: number;
+    user_id: number;
+    project_id: number;
+    name: string;
+    filters: TaskFilters;
+    created_at: string;
+}
+
+export interface ChecklistItem {
+    id: number;
+    task_id: number;
+    body: string;
+    is_done: boolean;
+    position: number;
+}
+
+export interface Comment {
+    id: number;
+    body: string;
+    user: UserRef;
+    edited_at: string | null;
+    created_at: string;
+    can_edit: boolean;
+}
+
+export interface Attachment {
+    id: number;
+    filename: string;
+    mime: string;
+    size: number;
+    user: UserRef;
+    created_at: string;
+}
+
+export type AutomationTrigger = 'task_created' | 'task_moved' | 'task_completed' | 'due_soon';
+export type ConditionField = 'priority' | 'label' | 'column' | 'assignee';
+export type ConditionOperator = 'is' | 'is_not' | 'is_set' | 'is_not_set';
+export type ActionType = 'set_assignee' | 'add_label' | 'set_priority' | 'move_to_column' | 'post_comment';
+export type RuleValue = string | number | null;
+
+export const automationTriggers: AutomationTrigger[] = ['task_created', 'task_moved', 'task_completed', 'due_soon'];
+export const conditionFields: ConditionField[] = ['priority', 'label', 'column', 'assignee'];
+export const conditionOperators: ConditionOperator[] = ['is', 'is_not', 'is_set', 'is_not_set'];
+export const actionTypes: ActionType[] = [
+    'set_assignee',
+    'add_label',
+    'set_priority',
+    'move_to_column',
+    'post_comment',
+];
+
+export type RuleCondition = {
+    field: ConditionField;
+    operator: ConditionOperator;
+    value: RuleValue;
+};
+
+export type RuleAction = {
+    type: ActionType;
+    value: RuleValue;
+};
+
+export interface AutomationRule {
+    id: number;
+    organization_id: number;
+    project_id: number;
+    name: string;
+    trigger: AutomationTrigger;
+    conditions: RuleCondition[];
+    actions: RuleAction[];
+    enabled: boolean;
+    created_at: string;
+    updated_at: string;
+    project: { id: number; name: string };
+}
+
+export const webhookEvents = [
+    'task.created',
+    'task.updated',
+    'task.moved',
+    'task.assigned',
+    'task.completed',
+    'comment.posted',
+    'attachment.uploaded',
+    'member.joined',
+] as const;
+export type WebhookEvent = (typeof webhookEvents)[number];
+
+export interface WebhookDelivery {
+    id: number;
+    webhook_id: number;
+    event: string;
+    payload: unknown;
+    status_code: number | null;
+    attempted_at: string;
+    succeeded: boolean;
+}
+
+export interface Webhook {
+    id: number;
+    organization_id: number;
+    url: string;
+    events: string[];
+    enabled: boolean;
+    last_delivered_at: string | null;
+    created_at: string;
+    updated_at: string;
+    recent_deliveries: WebhookDelivery[];
+}
+
+export interface DurationTotal {
+    minutes: number;
+    formatted: string;
+}

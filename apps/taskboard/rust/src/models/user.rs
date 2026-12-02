@@ -1,0 +1,107 @@
+use std::collections::HashMap;
+
+use laravel::auth::{Authenticatable, RememberToken};
+use laravel::db::Builder;
+use laravel::hash::PasswordHash;
+use laravel::mail::Address;
+use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::models::{Membership, Task, UserNotification};
+
+#[model]
+#[derive(Authenticatable)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub email_verified_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub password: PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+    #[default]
+    pub timezone: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[has_many]
+    pub memberships: HasMany<Membership>,
+    #[has_many(foreign_key = "assignee_id")]
+    pub assigned_tasks: HasMany<Task>,
+    #[has_many]
+    pub notifications: HasMany<UserNotification>,
+}
+
+/// The `{id, name}` shape pages use whenever they show a person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UserRef {
+    pub id: i64,
+    pub name: String,
+}
+
+impl From<&User> for UserRef {
+    fn from(user: &User) -> Self {
+        Self {
+            id: user.id,
+            name: user.name.clone(),
+        }
+    }
+}
+
+impl UserRef {
+    /// The organization's members, by name.
+    pub async fn members_of(organization_id: i64) -> laravel::Result<Vec<UserRef>> {
+        let members = Membership::query()
+            .filter(Membership::organization_id.eq(organization_id))
+            .select_column(Membership::user_id);
+
+        Self::all_of(User::query().filter(User::id.is_in(members))).await
+    }
+
+    /// Runs a user query and returns its users by name.
+    pub async fn all_of(users: Builder<User>) -> laravel::Result<Vec<UserRef>> {
+        let users = users.order_by(User::name).order_by(User::id).get().await?;
+
+        Ok(users.iter().map(UserRef::from).collect())
+    }
+
+    /// Looks up several users at once, keyed by ID.
+    pub async fn find_many(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, UserRef>> {
+        let ids: Vec<i64> = ids.into_iter().collect();
+
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let users = User::find_many(ids).await?;
+
+        Ok(users.iter().map(|user| (user.id, UserRef::from(user))).collect())
+    }
+}
+
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
+    }
+}
+
+#[factory(User)]
+pub struct UserFactory;
+
+impl UserFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<User> {
+        create!(User {
+            name: fake.name(),
+            email: fake.unique().email(),
+            email_verified_at: laravel::now(),
+            password: "password",
+        })
+    }
+
+    #[must_use]
+    pub fn unverified(self) -> Self {
+        self.state(|user, _| user.email_verified_at(None::<Timestamp>))
+    }
+}
