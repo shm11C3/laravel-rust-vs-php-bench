@@ -1,38 +1,43 @@
-[cold-50] full cold build (all dependencies): 49.5s
-[cold-0] full cold build (all dependencies): 36.2s
+[cold-100] full cold build (all dependencies): 69.5s
+[cold-0] full cold build (all dependencies): 42.0s
 [app-0]
-  app_fresh_build: median 1.69s  ['1.82', '1.69', '1.68']
-  incr_build_handler: median 1.15s  ['1.23', '1.15', '1.13', '1.13', '1.15']
-  incr_build_model: median 1.16s  ['1.17', '1.19', '1.16', '1.16', '1.15']
-  incr_check_handler: median 0.41s  ['0.41', '0.41', '0.41', '0.41', '0.41']
-  incr_test_build_handler: median 2.04s  ['2.18', '2.04', '1.93']
-  test_run: ['3.60', '0.38'] (2 tests)
-  route_list: ['1.284', '0.017', '0.015']
+  app_fresh_build: median 1.83s  ['1.83', '1.84', '1.76']
+  incr_build_handler: median 1.19s  ['1.29', '1.16', '1.24', '1.19', '1.17']
+  incr_build_model: median 1.35s  ['1.19', '1.35', '1.65', '1.22', '1.49']
+  incr_check_handler: median 0.44s  ['0.74', '0.43', '0.44', '0.43', '0.44']
+  incr_test_build_handler: median 2.33s  ['2.33', '2.48', '2.25']
+  test_run: ['3.61', '0.39'] (2 tests)
+  route_list: ['1.373', '0.018', '0.016']
 [app-10]
-  app_fresh_build: median 4.10s  ['4.10', '4.13', '4.10']
-  incr_build_handler: median 1.46s  ['1.82', '1.46', '1.50', '1.41', '1.40']
-  incr_build_model: median 1.45s  ['1.44', '1.43', '1.45', '1.52', '1.47']
-  incr_check_handler: median 0.56s  ['0.59', '0.56', '0.56', '0.55', '0.55']
-  incr_test_build_handler: median 7.67s  ['7.67', '6.62', '8.32']
-  test_run: ['18.22', '2.35'] (52 tests)
-  route_list: ['1.498', '0.067', '0.065']
+  app_fresh_build: median 4.48s  ['4.46', '4.48', '4.70']
+  incr_build_handler: median 1.56s  ['1.93', '1.56', '1.53', '1.51', '1.61']
+  incr_build_model: median 1.54s  ['1.54', '1.51', '1.50', '1.73', '1.60']
+  incr_check_handler: median 0.62s  ['0.64', '0.62', '0.60', '0.78', '0.62']
+  incr_test_build_handler: median 3.40s  ['3.56', '3.40', '3.23']
+  test_run: ['5.56', '0.77'] (52 tests)
+  route_list: ['1.600', '0.078', '0.070']
 [app-25]
-  app_fresh_build: median 8.07s  ['8.77', '7.89', '8.07']
-  incr_build_handler: median 2.02s  ['3.08', '2.08', '2.02', '1.99', '1.96']
-  incr_build_model: median 2.11s  ['1.97', '2.12', '1.94', '2.11', '2.22']
-  incr_check_handler: median 0.81s  ['0.85', '0.81', '0.79', '0.82', '0.79']
-  incr_test_build_handler: median 15.62s  ['23.21', '14.91', '15.62']
-  test_run: ['46.99', '6.05'] (127 tests)
-  route_list: ['1.740', '0.083', '0.083']
+  app_fresh_build: median 9.36s  ['9.36', '9.31', '9.46']
+  incr_build_handler: median 2.18s  ['3.28', '2.23', '2.13', '2.15', '2.18']
+  incr_build_model: median 2.16s  ['2.17', '2.43', '2.16', '2.07', '2.04']
+  incr_check_handler: median 0.85s  ['0.87', '0.82', '0.85', '0.84', '0.93']
+  incr_test_build_handler: median 4.07s  ['4.18', '4.00', '4.07']
+  test_run: ['6.69', '1.82'] (127 tests)
+  route_list: ['1.772', '0.088', '0.087']
 [app-50]
-  app_fresh_build: median 15.36s  ['15.49', '15.36', '15.32']
-  incr_build_handler: median 2.79s  ['4.65', '2.74', '2.79', '2.78', '2.90']
-  incr_build_model: median 2.80s  ['2.81', '2.77', '2.80', '2.78', '2.94']
-  incr_check_handler: median 1.30s  ['1.36', '1.29', '1.34', '1.22', '1.30']
-  incr_test_build_handler: median 61.95s  ['36.66', '69.30', '61.95']
-  test_run: ['105.24', '13.91'] (252 tests)
-  route_list: ['1.981', '0.156', '0.151']
-[app-50-single]
-  incr_test_build_handler: median 5.03s  ['7.34', '5.03', '4.77']
-  test_run: ['8.10', '1.92'] (252 tests)
+  app_fresh_build: median 17.87s  ['17.87', '17.01', '18.15']
+  incr_build_handler: median 3.87s  ['5.69', '3.98', '3.87', '3.17', '3.10']
+  incr_build_model: median 3.35s  ['3.97', '3.33', '3.26', '3.35', '3.63']
+  incr_check_handler: median 1.25s  ['1.25', '1.32', '1.22', '1.23', '1.25']
+  incr_test_build_handler: median 6.05s  ['7.38', '6.05', '5.97']
+  test_run: ['8.44', '2.00'] (252 tests)
+  route_list: ['2.033', '0.154', '0.153']
+[app-100]
+  app_fresh_build: median 32.09s  ['33.70', '32.09', '30.58']
+  incr_build_handler: median 5.59s  ['8.30', '4.96', '6.18', '5.59', '4.74']
+  incr_build_model: median 5.02s  ['4.96', '5.59', '5.02', '5.24', '4.74']
+  incr_check_handler: median 2.03s  ['2.10', '2.03', '2.04', '2.01', '2.02']
+  incr_test_build_handler: median 10.92s  ['11.20', '10.12', '10.92']
+  test_run: ['11.89', '4.11'] (502 tests)
+  route_list: ['2.646', '0.379', '0.379']
 done

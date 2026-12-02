@@ -1,6 +1,10 @@
 """Generate a copy of the Rust app with N CRUD resources cloned from templates/rust.
 
-usage: python3 gen_rust.py <pristine-app-dir> <out-dir> <N> [--single-test-binary]
+Feature tests go into one test binary (tests/resources/main.rs) unless --per-file-tests is given.
+With --complex, files from templates/rust-complex replace or extend the CRUD templates: domain
+logic with 20 unit tests, a policy, an event, a listener, mail, a queued job and an API client.
+
+usage: python3 gen_rust.py <pristine-app-dir> <out-dir> <N> [--per-file-tests] [--complex]
 """
 
 import os
@@ -11,6 +15,8 @@ from nouns import NOUNS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES = os.path.join(HERE, "templates", "rust")
+COMPLEX = os.path.join(HERE, "templates", "rust-complex")
+COMPLEX_MODULES = ["events", "listeners", "jobs", "mail", "services", "support"]
 
 
 def render(text, noun):
@@ -23,9 +29,35 @@ def render(text, noun):
     )
 
 
+def template_files(root_dir):
+    files = {}
+    for root, _, names in os.walk(root_dir):
+        for name in names:
+            path = os.path.join(root, name)
+            files[os.path.relpath(path, root_dir)] = path
+    return files
+
+
+def wire_complex_modules(out, nouns):
+    modules = sorted(noun + "s" for noun in nouns)
+    with open(os.path.join(out, "src/lib.rs")) as f:
+        lib = f.read()
+    for module in COMPLEX_MODULES:
+        path = os.path.join(out, "src", module, "mod.rs")
+        existing = open(path).read() + "\n" if os.path.exists(path) else ""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("".join(f"pub mod {m};\n" for m in modules) + ("\n" + existing if existing else ""))
+        if f"pub mod {module};" not in lib:
+            lib += f"pub mod {module};\n"
+    with open(os.path.join(out, "src/lib.rs"), "w") as f:
+        f.write(lib)
+
+
 def main():
     pristine, out, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
-    single_test_binary = "--single-test-binary" in sys.argv
+    single_test_binary = "--per-file-tests" not in sys.argv
+    complex_ = "--complex" in sys.argv
     nouns = NOUNS[:n]
 
     if os.path.exists(out):
@@ -36,20 +68,28 @@ def main():
         ignore=shutil.ignore_patterns("target", "node_modules", "bench", ".DS_Store"),
     )
 
+    sources = template_files(TEMPLATES)
+    if complex_:
+        sources.update(template_files(COMPLEX))
+
     for i, noun in enumerate(nouns):
-        for root, _, files in os.walk(TEMPLATES):
-            for name in files:
-                rel = os.path.relpath(os.path.join(root, name), TEMPLATES)
-                if rel.startswith("database/migrations/"):
-                    rel = f"database/migrations/2026_12_02_{i:06d}_create___models___table.rs"
-                if single_test_binary and rel.startswith("tests/"):
-                    rel = "tests/resources/" + os.path.basename(rel)
-                dest = os.path.join(out, render(rel, noun))
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                with open(os.path.join(root, name)) as f:
-                    text = f.read()
-                with open(dest, "w") as f:
-                    f.write(render(text, noun))
+        for rel, source in sources.items():
+            if rel.startswith("database/migrations/"):
+                rel = f"database/migrations/2026_12_02_{i:06d}_create___models___table.rs"
+            if single_test_binary and rel.startswith("tests/"):
+                rel = "tests/resources/" + os.path.basename(rel)
+            dest = os.path.join(out, render(rel, noun))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(source) as f:
+                text = f.read()
+            with open(dest, "w") as f:
+                f.write(render(text, noun))
+
+    if complex_:
+        wire_complex_modules(out, nouns)
+
+    def policy(model):
+        return f", {model.capitalize()}Policy" if complex_ and model != "user" else ""
 
     models = sorted(nouns + ["user"])
     with open(os.path.join(out, "src/models/mod.rs"), "w") as f:
@@ -57,7 +97,7 @@ def main():
         f.write("\n")
         f.write(
             "".join(
-                f"pub use {m}::{{{m.capitalize()}, {m.capitalize()}Factory}};\n"
+                f"pub use {m}::{{{m.capitalize()}, {m.capitalize()}Factory{policy(m)}}};\n"
                 for m in models
             )
         )

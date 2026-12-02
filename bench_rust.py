@@ -1,6 +1,8 @@
 """Measure Rust build times as the number of CRUD resources grows.
 
-usage: python3 bench_rust.py <pristine-app-dir> <work-dir> <results.json> [N ...]
+usage: python3 bench_rust.py <pristine-app-dir> <work-dir> <results.json> [--compare-per-file] [N ...]
+
+Apps use one feature-test binary; --compare-per-file also measures one-file-per-resource tests at the largest N.
 
 sccache is disabled and an isolated build-dir is used so the shared cache is untouched.
 """
@@ -59,17 +61,17 @@ def series(label, reps, edit, cmd, cwd, env):
     return times
 
 
-def generate(pristine, out, n, single=False):
+def generate(pristine, out, n, per_file=False):
     args = [sys.executable, os.path.join(HERE, "gen_rust.py"), pristine, out, str(n)]
-    if single:
-        args.append("--single-test-binary")
+    if per_file:
+        args.append("--per-file-tests")
     subprocess.run(args, check=True)
 
 
-def measure(pristine, work, n, env, single=False):
-    name = f"app-{n}" + ("-single" if single else "")
+def measure(pristine, work, n, env, per_file=False):
+    name = f"app-{n}" + ("-per-file" if per_file else "")
     app = os.path.join(work, name)
-    generate(pristine, app, n, single)
+    generate(pristine, app, n, per_file)
     print(f"[{name}]", flush=True)
 
     handler = Editor(
@@ -82,9 +84,9 @@ def measure(pristine, work, n, env, single=False):
         r'password: "password\d*"',
         'password: "password{k}"',
     )
-    result = {"n": n, "single_test_binary": single}
+    result = {"n": n, "single_test_binary": not per_file}
 
-    if not single:
+    if not per_file:
         run(["cargo", "build"], app, env)
         fresh = []
         for _ in range(REPS_FRESH):
@@ -110,7 +112,7 @@ def measure(pristine, work, n, env, single=False):
     result["test_run"] = test_runs
     result["tests_passed"] = passed
 
-    if not single:
+    if not per_file:
         binary = os.path.join(app, "target/debug/example-app")
         result["binary_bytes"] = os.path.getsize(binary)
         route_list = []
@@ -134,7 +136,8 @@ def cold(pristine, work, n, env):
 
 def main():
     pristine, work, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    sizes = [int(n) for n in sys.argv[4:]] or [0, 10, 25, 50]
+    compare_per_file = "--compare-per-file" in sys.argv
+    sizes = [int(n) for n in sys.argv[4:] if n.isdigit()] or [0, 10, 25, 50, 100]
     os.makedirs(work, exist_ok=True)
 
     env = dict(os.environ)
@@ -161,8 +164,9 @@ def main():
     for n in sizes:
         results["runs"].append(measure(pristine, work, n, env))
         save()
-    results["runs"].append(measure(pristine, work, sizes[-1], env, single=True))
-    save()
+    if compare_per_file:
+        results["runs"].append(measure(pristine, work, sizes[-1], env, per_file=True))
+        save()
     print("done", flush=True)
 
 

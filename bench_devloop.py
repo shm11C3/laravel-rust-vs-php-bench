@@ -69,9 +69,10 @@ def timed_in_container(command):
     return int(out.strip().splitlines()[-1]) / 1000
 
 
-def php(n):
-    overlay = os.path.join(HERE, "out", f"php-overlay-{n}")
-    subprocess.run([sys.executable, os.path.join(HERE, "gen_php.py"), overlay, str(n)], check=True)
+def php(n, complex_=False):
+    overlay = os.path.join(HERE, "out", f"php-overlay-{n}" + ("-complex" if complex_ else ""))
+    args = [sys.executable, os.path.join(HERE, "gen_php.py"), overlay, str(n)]
+    subprocess.run(args + (["--complex"] if complex_ else []), check=True)
     app = f"/app/run-{n}-{int(time.time())}"
     subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
     subprocess.run(
@@ -104,12 +105,17 @@ def php(n):
             after_edit.append(t)
 
         route_list = [timed_in_container("php artisan route:list") for _ in range(3)]
-        tests = [timed_in_container("php artisan test") for _ in range(2)]
-        summary = in_container("cat /tmp/out | tail -3")
+        suites = {}
+        for suite in ["Unit", "Feature"] if complex_ else [None]:
+            command = f"php artisan test --testsuite={suite}" if suite else "php artisan test"
+            times = [timed_in_container(command) for _ in range(2)]
+            summary = in_container("cat /tmp/out | tail -3")
+            suites[suite or "all"] = (times, sum(int(m) for m in re.findall(r"(\d+) passed", summary)))
     finally:
         subprocess.run(["docker", "rm", "-f", CONTAINER], capture_output=True)
 
-    passed = sum(int(m) for m in re.findall(r"(\d+) passed", summary))
+    tests = [sum(t) for t in zip(*(times for times, _ in suites.values()))]
+    passed = sum(count for _, count in suites.values())
     print(
         f"[php {n}] GET / median {statistics.median(requests) * 1000:.1f}ms, "
         f"edit->GET median {statistics.median(after_edit) * 1000:.1f}ms, "
@@ -123,6 +129,7 @@ def php(n):
         "route_list": route_list,
         "test_run": tests,
         "tests_passed": passed,
+        "suites": {name: {"test_run": times, "tests_passed": count} for name, (times, count) in suites.items()},
     }
 
 

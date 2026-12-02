@@ -1,8 +1,10 @@
-[rust 0] startup median 0.023s, GET / median 2.0ms
-[rust 10] startup median 0.084s, GET / median 3.4ms
-[rust 25] startup median 0.081s, GET / median 2.6ms
-[rust 50] startup median 0.087s, GET / median 1.6ms
-[php 0] GET / median 7.2ms, edit->GET median 9.7ms, route:list 0.06s, test 0.16s (2 tests)
-[php 10] GET / median 6.5ms, edit->GET median 8.8ms, route:list 0.06s, test 0.92s (52 tests)
-[php 25] GET / median 6.8ms, edit->GET median 10.9ms, route:list 0.06s, test 1.91s (127 tests)
-[php 50] GET / median 8.0ms, edit->GET median 11.1ms, route:list 0.08s, test 3.97s (252 tests)
+[rust 0] startup median 0.021s, GET / median 1.4ms
+[rust 10] startup median 0.074s, GET / median 2.0ms
+[rust 25] startup median 0.076s, GET / median 1.6ms
+[rust 50] startup median 0.083s, GET / median 1.7ms
+[rust 100] startup median 0.094s, GET / median 1.6ms
+[php 0] GET / median 5.3ms, edit->GET median 9.3ms, route:list 0.06s, test 0.15s (2 tests)
+[php 10] GET / median 6.1ms, edit->GET median 8.6ms, route:list 0.06s, test 0.87s (52 tests)
+[php 25] GET / median 8.0ms, edit->GET median 10.1ms, route:list 0.07s, test 1.90s (127 tests)
+[php 50] GET / median 8.2ms, edit->GET median 11.1ms, route:list 0.07s, test 3.85s (252 tests)
+[php 100] GET / median 10.7ms, edit->GET median 12.3ms, route:list 0.09s, test 9.14s (502 tests)

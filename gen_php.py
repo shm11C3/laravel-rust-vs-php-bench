@@ -2,7 +2,9 @@
 
 Copy the overlay on top of a pristine `laravel/laravel` + `inertiajs/inertia-laravel` app.
 
-usage: python3 gen_php.py <out-overlay-dir> <N>
+With --complex, files from templates/php-complex replace or extend the CRUD templates.
+
+usage: python3 gen_php.py <out-overlay-dir> <N> [--complex]
 """
 
 import os
@@ -13,6 +15,7 @@ from nouns import NOUNS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES = os.path.join(HERE, "templates", "php")
+COMPLEX = os.path.join(HERE, "templates", "php-complex")
 BASE = os.path.join(HERE, "templates", "php-base")
 
 PHPUNIT = """<?xml version="1.0" encoding="UTF-8"?>
@@ -63,6 +66,15 @@ def render(text, noun):
     )
 
 
+def template_files(root_dir):
+    files = {}
+    for root, _, names in os.walk(root_dir):
+        for name in names:
+            path = os.path.join(root, name)
+            files[os.path.relpath(path, root_dir)] = path
+    return files
+
+
 def main():
     out, n = sys.argv[1], int(sys.argv[2])
     nouns = NOUNS[:n]
@@ -71,18 +83,20 @@ def main():
         shutil.rmtree(out)
     shutil.copytree(BASE, out)
 
+    sources = template_files(TEMPLATES)
+    if "--complex" in sys.argv:
+        sources.update(template_files(COMPLEX))
+
     for i, noun in enumerate(nouns):
-        for root, _, files in os.walk(TEMPLATES):
-            for name in files:
-                rel = os.path.relpath(os.path.join(root, name), TEMPLATES)
-                if rel.startswith("database/migrations/"):
-                    rel = f"database/migrations/2026_12_02_{i:06d}_create___models___table.php"
-                dest = os.path.join(out, render(rel, noun))
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                with open(os.path.join(root, name)) as f:
-                    text = f.read()
-                with open(dest, "w") as f:
-                    f.write(render(text, noun))
+        for rel, source in sources.items():
+            if rel.startswith("database/migrations/"):
+                rel = f"database/migrations/2026_12_02_{i:06d}_create___models___table.php"
+            dest = os.path.join(out, render(rel, noun))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(source) as f:
+                text = f.read()
+            with open(dest, "w") as f:
+                f.write(render(text, noun))
 
     controllers = sorted(noun.capitalize() for noun in nouns)
     os.makedirs(os.path.join(out, "routes"), exist_ok=True)
