@@ -1,0 +1,13 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Join {{ organization_name }} on Taskboard</h1>
+    <p>
+        {{ inviter_name }} has invited you to join {{ organization_name }} as a {{ role }}.
+    </p>
+
+    {{ mail.button("Accept invitation", accept_url) }}
+
+    <p>This invitation expires on {{ expires_at|date }}.</p>
+{% endblock %}

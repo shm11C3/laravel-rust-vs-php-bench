@@ -8,7 +8,7 @@ on:
       target:
         description: Which app to run
         type: choice
-        options: [generated, taskboard]
+        options: [generated, taskboard, taskboard-trimmed]
         default: generated
       resources:
         description: Number of generated resources (generated target only)
@@ -38,9 +38,9 @@ jobs:
       matrix:
         task: [build, lint, unit, feature]
     env:
-      APP_DIR: ${{ inputs.target == 'taskboard' && 'apps/taskboard/rust' || 'app' }}
-      FEATURE_TEST: ${{ inputs.target == 'taskboard' && 'feature' || 'resources' }}
-      DB_NAME: ${{ inputs.target == 'taskboard' && 'taskboard' || 'laravel' }}
+      APP_DIR: ${{ inputs.target == 'taskboard' && 'apps/taskboard/rust' || inputs.target == 'taskboard-trimmed' && 'apps/taskboard/rust-trimmed' || 'app' }}
+      FEATURE_TEST: ${{ inputs.target == 'generated' && 'resources' || 'feature' }}
+      DB_NAME: ${{ inputs.target == 'generated' && 'laravel' || 'taskboard' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -87,7 +87,7 @@ jobs:
 
   php:
     name: php-${{ matrix.task }}
-    if: inputs.language != 'rust'
+    if: inputs.language != 'rust' && inputs.target != 'taskboard-trimmed'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

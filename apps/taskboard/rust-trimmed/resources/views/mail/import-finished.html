@@ -1,0 +1,35 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your import finished</h1>
+    <p>
+        {% if created == 0 %}No tasks were{% elif created == 1 %}1 task was{% else %}{{ created }} tasks were{% endif %}
+        added to {{ project_name }}.
+    </p>
+
+    {% if problems %}
+        <p>These rows were skipped:</p>
+
+        {% call mail.table() %}
+            <table>
+                <thead>
+                    <tr>
+                        <th align="left">Line</th>
+                        <th align="left">Problem</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for problem in problems %}
+                        <tr>
+                            <td>{{ problem.line }}</td>
+                            <td>{{ problem.message }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endcall %}
+    {% endif %}
+
+    {{ mail.button("View tasks", tasks_url) }}
+{% endblock %}

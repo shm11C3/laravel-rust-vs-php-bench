@@ -8,7 +8,10 @@ every request, like bench_devloop.py.
 It edits the same three files as `rust`: the domain and model files live in the core crate there and
 the handler in a leaf crate.
 
-usage: python3 bench_taskboard.py <work-dir> <results.json> [rust|rust-split|php ...]
+`rust-trimmed` measures apps/taskboard/rust-trimmed, the single-crate app with its four belongs_to_many
+relations replaced by queries through the pivot tables.
+
+usage: python3 bench_taskboard.py <work-dir> <results.json> [rust|rust-trimmed|rust-split|php ...]
 """
 
 import json
@@ -47,6 +50,16 @@ VARIANTS = {
         "dir": "rust",
         "packages": ["taskboard"],
         "binary": "taskboard",
+        "domain": "src/support/recurrence.rs",
+        "handler": "src/http/handlers/dashboard.rs",
+        "model": "src/models/task.rs",
+        "unit": ["cargo", "test", "--lib"],
+        "clippy": ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],
+    },
+    "rust-trimmed": {
+        "dir": "rust-trimmed",
+        "packages": ["taskboard-trimmed"],
+        "binary": "taskboard-trimmed",
         "domain": "src/support/recurrence.rs",
         "handler": "src/http/handlers/dashboard.rs",
         "model": "src/models/task.rs",

@@ -1,0 +1,6 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>Your export is ready</h1>
+    <p>The tasks of {{ project_name }} are attached as <strong>{{ filename }}</strong>.</p>
+{% endblock %}

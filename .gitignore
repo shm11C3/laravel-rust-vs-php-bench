@@ -14,3 +14,6 @@ __pycache__/
 /apps/taskboard/rust-split/target
 /apps/taskboard/rust-split/node_modules
 /apps/taskboard/rust-split/.env
+/apps/taskboard/rust-trimmed/target
+/apps/taskboard/rust-trimmed/node_modules
+/apps/taskboard/rust-trimmed/.env

@@ -1,0 +1,9 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ task_key }}: {{ task_title }}</h1>
+    <p>{{ actor_name }} assigned this task to you.</p>
+
+    {{ mail.button("View task", task_url) }}
+{% endblock %}
