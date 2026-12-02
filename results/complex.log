@@ -1,0 +1,37 @@
+[rust complex 25]
+  fresh_build: median 11.18s  ['11.35', '11.18', '11.05']
+  incr_build_domain: median 2.55s  ['2.55', '2.66', '2.66', '2.41', '2.41']
+  incr_build_handler: median 2.63s  ['3.79', '3.14', '2.54', '2.57', '2.63']
+  incr_check_domain: median 1.08s  ['1.09', '1.07', '1.08', '1.06', '1.13']
+  incr_unit_test_build: median 1.86s  ['1.86', '1.82', '1.87']
+  incr_feature_test_build: median 2.96s  ['2.90', '3.07', '2.96']
+  unit_test_run: ['0.24', '0.21'] (500 tests)
+  feature_test_run: ['0.66', '0.67'] (125 tests)
+  edit_to_response: median 4.06s
+  free disk: 31.3 GB
+[rust complex 50]
+  fresh_build: median 21.30s  ['21.61', '21.24', '21.30']
+  incr_build_domain: median 3.85s  ['3.85', '3.81', '3.85', '3.78', '3.91']
+  incr_build_handler: median 3.96s  ['6.51', '3.96', '3.94', '3.98', '3.92']
+  incr_check_domain: median 1.83s  ['1.89', '1.78', '1.83', '1.82', '1.84']
+  incr_unit_test_build: median 2.84s  ['3.25', '2.83', '2.84']
+  incr_feature_test_build: median 4.68s  ['4.96', '4.68', '4.65']
+  unit_test_run: ['0.25', '0.22'] (1000 tests)
+  feature_test_run: ['1.22', '1.22'] (250 tests)
+  edit_to_response: median 5.72s
+  free disk: 29.7 GB
+[rust complex 100]
+  fresh_build: median 46.30s  ['44.53', '46.30', '46.58']
+  incr_build_domain: median 7.23s  ['7.66', '7.02', '7.12', '7.23', '7.37']
+  incr_build_handler: median 7.30s  ['13.80', '7.73', '7.15', '7.30', '7.06']
+  incr_check_domain: median 3.46s  ['3.54', '3.46', '3.51', '3.34', '3.42']
+  incr_unit_test_build: median 5.40s  ['5.78', '5.40', '5.25']
+  incr_feature_test_build: median 10.06s  ['12.66', '10.06', '9.57']
+  unit_test_run: ['0.25', '0.24'] (2000 tests)
+  feature_test_run: ['3.16', '3.28'] (500 tests)
+  edit_to_response: median 9.88s
+  free disk: 26.1 GB
+[php 25] GET / median 6.8ms, edit->GET median 10.1ms, route:list 0.07s, test 2.04s (627 tests)
+[php 50] GET / median 8.0ms, edit->GET median 12.0ms, route:list 0.07s, test 4.09s (1252 tests)
+[php 100] GET / median 10.7ms, edit->GET median 14.1ms, route:list 0.08s, test 9.23s (2502 tests)
+done

@@ -7,6 +7,7 @@ usage: python3 bench_complex.py <pristine-app-dir> <work-dir> <results.json> [N 
 import json
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -104,6 +105,8 @@ def main():
     results = {"rust": [], "php": []}
     for n in sizes:
         results["rust"].append(rust(pristine, work, n, env))
+        shutil.rmtree(os.path.join(work, f"complex-{n}"))
+        print(f"  free disk: {shutil.disk_usage(work).free / 1e9:.1f} GB", flush=True)
         with open(out, "w") as f:
             json.dump(results, f, indent=2)
     for n in sizes:

@@ -71,6 +71,43 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 - 末端のクレートを編集したときは、再コンパイルがそのクレートとアプリ本体に限られるので、分けるほど速くなります。
 - 共通クレートを編集すると全クレートが再コンパイルされます。10コアの CPU では、5クレートまでは並列化で分割なしより速く、20クレートではクレートごとの固定コストが上回って分割なしより遅くなりました。
 
+### 複雑なワークロード（`--complex`）
+
+基本の CRUD に、1リソースあたり次のものを両方の実装で足しました。
+
+- ドメインロジック: 状態遷移、役割ごとの権限、税と割引の金額計算（10進数、偶数丸め）
+- 単体テスト20件（DB なし）
+- 権限ポリシー（作成者だけが更新・削除できる）
+- イベント、リスナー、メール
+- キュージョブ
+- 外部 API クライアント（JSON の送受信と型付きの DTO）
+
+100リソースでは、単体テストが2000件、フィーチャーテストが500件になります。
+
+| リソース数 | Rust フレッシュビルド | ドメイン編集後 `build` | ドメイン編集後 `check` | 編集後の単体テストビルド | 編集後のフィーチャーテストビルド | Rust 単体テスト実行 | PHP 単体テスト実行 | Rust フィーチャーテスト実行 | PHP フィーチャーテスト実行 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 25 | 11.18 s | 2.55 s | 1.08 s | 1.86 s | 2.96 s | 0.21 s（500件） | 0.20 s（500件） | 0.66 s（125件） | 1.83 s（125件） |
+| 50 | 21.30 s | 3.85 s | 1.83 s | 2.84 s | 4.68 s | 0.22 s（1000件） | 0.27 s（1000件） | 1.22 s（250件） | 3.80 s（250件） |
+| 100 | 46.30 s | 7.23 s | 3.46 s | 5.40 s | 10.06 s | 0.24 s（2000件） | 0.45 s（2000件） | 3.16 s（500件） | 8.77 s（500件） |
+
+開発ループ（編集 → 最初のレスポンス）は次のとおりです。
+
+| リソース数 | Rust | PHP |
+|---:|---:|---:|
+| 25 | 4.06 s | 0.010 s |
+| 50 | 5.72 s | 0.012 s |
+| 100 | 9.88 s | 0.014 s |
+
+- 100リソースの基本の CRUD と比べると、Rust のフレッシュビルドは32秒から46秒に、編集後の `build` は5.6秒から7.2秒に増えました。
+- 単体テスト2000件の実行は Rust で0.24秒です。ただし、ドメインのコードを1行変えると、実行の前に5.4秒の再ビルドが必要です。PHP は再ビルドなしで0.45秒です。
+- フィーチャーテストの実行は、どの規模でも Rust が PHP の約3分の1でした。
+- 1リソースのコード量（空行を除く）は次のとおりです。
+  - Rust: 本体352行、テスト171行
+  - PHP: 本体551行、テスト165行
+  - PHP は DTO・列挙型・例外をそれぞれ別ファイルにするため、ファイル数も多くなります（Rust 10ファイル、PHP 28ファイル）。
+
+生データは `results/complex.json` と `results/complex.log` にあります。
+
 ### コード量（1リソース、空行を除く。React ページは両方同じなので除外）
 
 | 役割 | Rust | PHP |
@@ -87,7 +124,8 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 - Rust: rustc 1.99.1、dev プロファイル（`debug = "line-tables-only"`）、sccache 無効、専用の build-dir。macOS 上で直接実行
 - PHP: PHP 8.4、Laravel 13.45.0、inertia-laravel 3.8.0、opcache 有効（`revalidate_freq=0`）、`php artisan serve`。Docker（Linux VM）上で実行
 - DB: Postgres 17（Docker）。両方のテストが同じサーバーを使用
-- 権限ポリシー（Policy）は両方とも省略
+- 権限ポリシー（Policy）は、基本の CRUD では両方とも省略し、複雑なワークロードでは両方とも実装
+- PHP の静的解析は Larastan（PHPStan レベル5）、整形は Pint。Rust は `cargo clippy`（pedantic）と `cargo fmt`
 
 ## 構成
 
@@ -95,11 +133,13 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 |---|---|
 | `rust-app/` | 計測の土台にした Laravel for Rust の新規アプリ（`Cargo.lock` で依存を固定） |
 | `templates/rust/`, `templates/php/` | 両フレームワークで書いた同じ Post リソース（`__Model__` などは置換用） |
+| `templates/rust-complex/`, `templates/php-complex/` | 複雑なワークロードで足すファイル |
 | `templates/php-base/` | 新規 `laravel/laravel` アプリに重ねる Inertia の設定 |
 | `gen_rust.py`, `gen_php.py`, `nouns.py` | N 個のリソースを持つアプリを生成 |
 | `bench_rust.py` | コールドビルド、アプリのフレッシュビルド、編集後の `build` / `check` / `test --no-run` |
 | `bench_devloop.py` | Rust の起動とリクエスト。PHP の編集→レスポンス、`route:list`、テスト |
 | `gen_workspace.py`, `bench_workspace.py` | N 個のリソースを K 個のクレートに分けたワークスペースの生成と計測 |
+| `bench_complex.py` | 複雑なワークロードの Rust と PHP の計測 |
 | `e2e_rust.py` | Rust の編集 → ビルド → 再起動 → 初回応答を通しで計測 |
 | `results/` | 生データ（JSON）とログ |
 
@@ -121,6 +161,10 @@ python3 bench_devloop.py /tmp/rust-bench results/devloop.json 0 10 25 50
 
 ```bash
 python3 e2e_rust.py /tmp/rust-bench results/e2e_rust.json 0 10 25 50
+```
+
+```bash
+python3 bench_complex.py rust-app /tmp/complex results/complex.json 25 50 100
 ```
 
 `setup.sh` は次の準備をします。
