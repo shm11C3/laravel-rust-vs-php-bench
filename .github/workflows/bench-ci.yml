@@ -1,0 +1,129 @@
+name: bench-ci
+
+# Runs the generated apps through a typical CI pipeline: build, lint, unit tests and feature tests
+# as parallel jobs for each framework. Trigger it by hand; ci_timings.py collects the job times.
+on:
+  workflow_dispatch:
+    inputs:
+      resources:
+        description: Number of generated resources
+        default: "100"
+      complex:
+        description: Add domain logic, policies, events, mail, jobs, API clients and 20 unit tests per resource
+        type: boolean
+        default: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RESOURCES: ${{ inputs.resources }}
+  COMPLEX_FLAG: ${{ inputs.complex && '--complex' || '' }}
+
+jobs:
+  rust:
+    name: rust-${{ matrix.task }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [build, lint, unit, feature]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99"
+          components: clippy, rustfmt
+      - name: Generate app
+        run: |
+          python3 gen_rust.py rust-app app "$RESOURCES" $COMPLEX_FLAG
+          cp rust-app/.env.example app/.env
+          sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" app/.env
+          # Keep artifacts in target/ so rust-cache can save them...
+          sed -i '/^build-dir/d' app/.cargo/config.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          key: ${{ matrix.task }}-${{ inputs.resources }}-${{ inputs.complex }}
+      - name: Start Postgres
+        if: matrix.task == 'feature'
+        run: |
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=laravel \
+            postgres:17 -c max_locks_per_transaction=1024
+          until docker exec pg pg_isready -U postgres; do sleep 1; done
+      - name: Build
+        if: matrix.task == 'build'
+        working-directory: app
+        run: cargo build --release --locked
+      - name: Lint
+        if: matrix.task == 'lint'
+        working-directory: app
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+      - name: Unit tests
+        if: matrix.task == 'unit'
+        working-directory: app
+        run: cargo test --lib --locked
+      - name: Feature tests
+        if: matrix.task == 'feature'
+        working-directory: app
+        run: cargo test --test resources --locked
+
+  php:
+    name: php-${{ matrix.task }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [build, lint, unit, feature]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql
+          coverage: none
+      - name: Generate app
+        run: |
+          python3 gen_php.py overlay "$RESOURCES" $COMPLEX_FLAG
+          cp -a php-app app
+          cp -a overlay/. app/
+          cp app/.env.example app/.env
+      - uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('php-app/composer.lock') }}
+      - name: Start Postgres
+        if: matrix.task == 'feature'
+        run: |
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=laravel_php_test \
+            postgres:17 -c max_locks_per_transaction=1024
+          until docker exec pg pg_isready -U postgres; do sleep 1; done
+      - name: Build
+        if: matrix.task == 'build'
+        working-directory: app
+        run: |
+          composer install --no-dev --optimize-autoloader --no-interaction --no-progress
+          php artisan key:generate
+          php artisan optimize
+      - name: Install dependencies
+        if: matrix.task != 'build'
+        working-directory: app
+        run: |
+          composer install --no-interaction --no-progress
+          php artisan key:generate
+      - name: Lint
+        if: matrix.task == 'lint'
+        working-directory: app
+        run: |
+          vendor/bin/pint --test
+          vendor/bin/phpstan analyse --no-progress --memory-limit=2G
+      - name: Unit tests
+        if: matrix.task == 'unit'
+        working-directory: app
+        run: php artisan test --testsuite=Unit
+      - name: Feature tests
+        if: matrix.task == 'feature'
+        working-directory: app
+        env:
+          DB_HOST: 127.0.0.1
+        run: php artisan test --testsuite=Feature

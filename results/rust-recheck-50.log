@@ -1,0 +1,11 @@
+[cold-50] full cold build (all dependencies): 52.4s
+[cold-0] full cold build (all dependencies): 34.9s
+[app-50]
+  app_fresh_build: median 15.43s  ['15.61', '15.17', '15.43']
+  incr_build_handler: median 3.09s  ['4.69', '3.09', '3.28', '3.06', '3.00']
+  incr_build_model: median 3.04s  ['3.08', '3.01', '3.16', '3.04', '2.97']
+  incr_check_handler: median 1.24s  ['1.24', '1.23', '1.24', '1.23', '1.25']
+  incr_test_build_handler: median 6.68s  ['10.73', '5.84', '6.68']
+  test_run: ['8.37', '1.91'] (252 tests)
+  route_list: ['2.127', '0.149', '0.151']
+done
