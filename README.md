@@ -179,6 +179,57 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 - コールドビルドの値は、最初の計測で測ったものです。この計測は、編集用のダミー関数が未使用として clippy に止められ、途中で失敗しました。
 - やり直した計測では、最初の計測で残った依存クレートのビルド結果を使ったため、コールドビルドの値として使えません。
 
+### CI（GitHub Actions、ジョブを並列実行）
+
+[`.github/workflows/bench-ci.yml`](.github/workflows/bench-ci.yml) で、各フレームワークのビルド・lint・単体テスト・フィーチャーテストを、4つの並列ジョブとして実行しました。
+
+**ジョブの中身**
+
+| ジョブ | Rust | PHP |
+|---|---|---|
+| ビルド | `cargo build --release` | `composer install --no-dev -o`、`php artisan optimize` |
+| lint | `cargo fmt --check`、`cargo clippy --all-targets -D warnings` | Pint、PHPStan |
+| 単体テスト | `cargo test --lib` | `php artisan test --testsuite=Unit` |
+| フィーチャーテスト | `cargo test --test …`（Postgres 17 をコンテナで起動） | `php artisan test --testsuite=Feature`（Postgres 17 をコンテナで起動） |
+
+**条件**
+- ランナーは `ubuntu-latest`（公開リポジトリの標準ランナー）です。
+- キャッシュは、Rust が `Swatinem/rust-cache`（依存クレートの target/）、PHP が Composer のキャッシュです。
+- 表の値はジョブの時間から「Set up job」を除いたものです（単位は秒）。ランナーの割り当て待ちで、Set up job が4分を超えた回があったためです。
+- 生データは [`results/ci.json`](results/ci.json) にあります（`python3 ci_timings.py` で集計）。
+
+| | ジョブ | 生成アプリ 100リソース・複雑版<br>キャッシュなし | 同<br>キャッシュあり | Taskboard<br>キャッシュなし | 同<br>キャッシュあり |
+|---|---|---:|---:|---:|---:|
+| Rust | ビルド（release） | 648 | 235 | 697 | 287 |
+| Rust | lint | 122 | 52 | 300 | 194 |
+| Rust | 単体テスト | 131 | 82 | 265 | 332 |
+| Rust | フィーチャーテスト | 203 | 131 | 400 | 209 |
+| Rust | **全体（最も遅いジョブ）** | **648** | **235** | **697** | **332** |
+| PHP | ビルド | 13 | 11 | 11 | 15 |
+| PHP | lint | 30 | 43 | 29 | 26 |
+| PHP | 単体テスト | 13 | 15 | 13 | 14 |
+| PHP | フィーチャーテスト | 38 | 38 | 43 | 44 |
+| PHP | **全体（最も遅いジョブ）** | **38** | **43** | **43** | **44** |
+
+**全体の時間**
+- CI 全体の時間は、Rust が約4〜11分、PHP が1分未満でした。
+- Rust はどの回も、release ビルドか、テストのためのコンパイルが一番遅いジョブでした。テストの実行そのものは数秒です。
+
+**キャッシュの効き方**
+- キャッシュがあると、生成アプリでは Rust の時間が約3分の1〜3分の2になりました。依存クレートのコンパイルを省けるためです。
+- Taskboard では、キャッシュがあっても単体テストのジョブが速くなりませんでした。
+  - rust-cache が保存するのは依存クレートだけで、アプリのクレートは毎回コンパイルし直します。
+  - Taskboard はそのアプリのクレートのコンパイルが重く、ローカルのフレッシュビルドでも139秒かかり、その大半が型チェックです。
+  - キャッシュなしの回より遅いのは、ランナーごとの性能のばらつきです。
+
+**ジョブごとのコンパイル**
+- 単体テスト（`--lib` のテスト版）、フィーチャーテスト、clippy、release ビルドは、それぞれ別の設定でアプリのクレートをコンパイルします。
+- そのため、並列のジョブがそれぞれアプリ全体をコンパイルすることになります。
+
+**PHP の時間の中身**
+- PHP はコンパイルがないので、どのジョブも30〜45秒でした。
+- その大半は、セットアップ（PHP のインストール、`composer install`）と Postgres の起動です。
+
 ### コード量（1リソース、空行を除く。React ページは両方同じなので除外）
 
 | 役割 | Rust | PHP |
@@ -213,6 +264,7 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 | `bench_complex.py` | 複雑なワークロードの Rust と PHP の計測 |
 | `apps/taskboard/` | 実アプリ Taskboard（仕様、契約、Rust 版、PHP 版、差分の記録） |
 | `bench_taskboard.py` | Taskboard の Rust と PHP の計測 |
+| `.github/workflows/bench-ci.yml`, `ci_timings.py` | CI（並列ジョブ）での計測と、ジョブ時間の集計 |
 | `e2e_rust.py` | Rust の編集 → ビルド → 再起動 → 初回応答を通しで計測 |
 | `results/` | 生データ（JSON）とログ |
 
