@@ -2,6 +2,7 @@ use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, mod
 use laravel::time::Timestamp;
 
 use crate::models::{Project, Task};
+use crate::support::wip;
 
 #[model]
 pub struct Column {
@@ -19,6 +20,29 @@ pub struct Column {
     pub project: BelongsTo<Project>,
     #[has_many]
     pub tasks: HasMany<Task>,
+}
+
+impl Column {
+    /// The project's leftmost column that is, or isn't, a done column.
+    pub async fn first_of(project_id: i64, is_done: bool) -> laravel::Result<Option<Column>> {
+        Column::query()
+            .filter(Column::project_id.eq(project_id) & Column::is_done.eq(is_done))
+            .order_by(Column::position)
+            .order_by(Column::id)
+            .first()
+            .await
+    }
+
+    /// Whether the column's WIP limit leaves room for one more unfinished task.
+    pub async fn has_room(&self) -> laravel::Result<bool> {
+        if self.wip_limit.is_none() {
+            return Ok(true);
+        }
+
+        let open_tasks = self.tasks().filter(Task::completed_at.is_null()).count().await?;
+
+        Ok(wip::admits(self.wip_limit, open_tasks))
+    }
 }
 
 #[factory(Column)]

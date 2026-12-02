@@ -197,6 +197,7 @@ export interface Attachment {
     size: number;
     user: UserRef;
     created_at: string;
+    can_delete: boolean;
 }
 
 export type AutomationTrigger = 'task_created' | 'task_moved' | 'task_completed' | 'due_soon';

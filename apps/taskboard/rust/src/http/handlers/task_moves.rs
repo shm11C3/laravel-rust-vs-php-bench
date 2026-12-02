@@ -1,0 +1,39 @@
+use laravel::prelude::*;
+use laravel::validation::invalid;
+
+use crate::actions;
+use crate::http::handlers::projects;
+use crate::models::{Column, Project, ProjectPolicy, Task, User};
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Destination {
+    #[validate(required)]
+    column_id: i64,
+    position: Option<u32>,
+}
+
+/// Moves a task to a column of its project, at `position` or at the column's end.
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    task: Task,
+    Valid(input): Valid<Destination>,
+) -> laravel::Result<Redirect> {
+    let project = Project::find_or_fail(task.project_id).await?;
+
+    user.authorize(ProjectPolicy::write_tasks, &project).await?;
+
+    let Some(column) = project.columns().filter(Column::id.eq(input.column_id)).first().await? else {
+        invalid!(column_id => "Choose one of the project's columns.");
+    };
+
+    if column.id != task.column_id && !column.has_room().await? {
+        invalid!(column_id => "This column has reached its WIP limit.");
+    }
+
+    let position = input.position.map(|position| position as usize);
+
+    actions::tasks::move_to(task, &column, position, &user).await?;
+
+    Ok(redirect!(projects::show, &project).with("success", "Task moved."))
+}

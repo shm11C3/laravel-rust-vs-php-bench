@@ -1,6 +1,7 @@
 pub mod columns;
 pub mod labels;
 pub mod members;
+pub mod tasks;
 
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
@@ -11,7 +12,7 @@ use serde::Serialize;
 use crate::http::handlers::organizations;
 use crate::http::resources::TaskSummary;
 use crate::models::{
-    Column, Label, LabelRef, Membership, Organization, Project, ProjectPolicy, Task, User, UserRef, Visibility,
+    Column, LabelRef, Membership, Organization, Project, ProjectPolicy, Task, User, UserRef, Visibility,
 };
 
 #[laravel::input(fills = Project)]
@@ -87,7 +88,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, project: Project) ->
         })
         .collect();
 
-    let labels = label_refs(&project).await?;
+    let labels = LabelRef::all_in(project.id).await?;
     let members = UserRef::all_of(project.viewers()).await?;
 
     let can = Abilities {
@@ -137,12 +138,6 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, project: Project)
     project.delete().await?;
 
     Ok(redirect!(organizations::projects::index, organization_id).with("success", "Project deleted."))
-}
-
-async fn label_refs(project: &Project) -> laravel::Result<Vec<LabelRef>> {
-    let labels = project.labels().order_by(Label::name).get().await?;
-
-    Ok(labels.iter().map(LabelRef::from).collect())
 }
 
 fn take_tasks_in(tasks: &mut Vec<TaskSummary>, column_id: i64) -> Vec<TaskSummary> {

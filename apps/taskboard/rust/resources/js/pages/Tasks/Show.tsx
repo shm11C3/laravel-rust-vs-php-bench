@@ -17,7 +17,7 @@ import TaskList from '../../components/TaskList';
 import { Card, EmptyState } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { describeActivity, formatBytes, formatDateTime, formatMinutes, humanize } from '../../lib/format';
-import { useShared, useTimezone } from '../../lib/shared';
+import { useTimezone } from '../../lib/shared';
 import type {
     Activity,
     Attachment,
@@ -558,7 +558,6 @@ interface AttachmentsProps {
 }
 
 function Attachments({ taskId, attachments, writable }: AttachmentsProps) {
-    const { auth } = useShared();
     const timezone = useTimezone();
     const form = useForm<{ file: File | null }>({ file: null });
     const [inputKey, setInputKey] = useState(0);
@@ -593,7 +592,7 @@ function Attachments({ taskId, attachments, writable }: AttachmentsProps) {
                                 {formatBytes(attachment.size)} · {attachment.user.name} ·{' '}
                                 {formatDateTime(attachment.created_at, timezone)}
                             </span>
-                            {attachment.user.id === auth.user?.id && (
+                            {attachment.can_delete && (
                                 <button
                                     type="button"
                                     className="ml-auto text-xs text-red-600 hover:underline"

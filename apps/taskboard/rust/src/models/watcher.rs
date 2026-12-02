@@ -17,6 +17,19 @@ pub struct Watcher {
     pub user: BelongsTo<User>,
 }
 
+impl Watcher {
+    /// Adds the user to the task's watchers unless they already watch it.
+    pub async fn watch(task_id: i64, user_id: i64) -> laravel::Result<()> {
+        Watcher::first_or_create(
+            Watcher::task_id.eq(task_id) & Watcher::user_id.eq(user_id),
+            create!(Watcher { task_id, user_id }),
+        )
+        .await?;
+
+        Ok(())
+    }
+}
+
 #[factory(Watcher)]
 pub struct WatcherFactory;
 

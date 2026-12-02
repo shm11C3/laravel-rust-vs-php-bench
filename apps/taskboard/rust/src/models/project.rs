@@ -89,6 +89,19 @@ impl Project {
         User::query().filter(User::id.is_in(memberships.select_column(Membership::user_id)))
     }
 
+    /// The users who can be given the project's tasks: its viewers, except the organization's guests.
+    pub fn assignees(&self) -> Builder<User> {
+        let guests = Membership::query()
+            .filter(Membership::organization_id.eq(self.organization_id) & Membership::role.eq(Role::Guest))
+            .select_column(Membership::user_id);
+
+        self.viewers().filter(User::id.is_not_in(guests))
+    }
+
+    pub async fn can_be_assigned(&self, user_id: i64) -> laravel::Result<bool> {
+        self.assignees().filter(User::id.eq(user_id)).exists().await
+    }
+
     /// The user's organization role, or `None` when the project is hidden from them.
     pub async fn viewer_role(&self, user: &User) -> laravel::Result<Option<Role>> {
         let Some(role) = Membership::role_in(self.organization_id, user).await? else {
@@ -132,6 +145,19 @@ impl ProjectPolicy {
         let role = project.viewer_role(user).await?;
 
         Ok(Self::writable(role, project).unwrap_or_else(|| Role::at_least(role, Role::Member)))
+    }
+
+    /// Changing a comment, attachment, or time entry: its author may, and so may admins.
+    pub async fn change_contribution(user: &User, project: &Project, author_id: &i64) -> laravel::Result<Access> {
+        let role = project.viewer_role(user).await?;
+
+        Ok(Self::writable(role, project).unwrap_or_else(|| {
+            if *author_id == user.id {
+                Access::allow()
+            } else {
+                Role::at_least(role, Role::Admin)
+            }
+        }))
     }
 
     pub async fn update(user: &User, project: &Project) -> laravel::Result<Access> {

@@ -80,6 +80,10 @@ impl Task {
         self.completed_at.is_none()
     }
 
+    pub fn is_subtask(&self) -> bool {
+        self.parent_id.is_some()
+    }
+
     /// The task's display key, such as `WEB-12`.
     pub fn key(&self, project: &Project) -> String {
         format!("{}-{}", project.key, self.number)

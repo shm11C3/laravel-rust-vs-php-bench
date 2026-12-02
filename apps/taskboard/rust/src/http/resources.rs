@@ -3,7 +3,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{LabelRef, Priority, Project, Task, UserRef};
+use crate::models::{LabelRef, Priority, Project, Recurrence, Task, UserRef};
 
 /// The compact task shape that boards, lists, and the dashboard share.
 #[derive(Clone, Debug, Serialize)]
@@ -54,5 +54,65 @@ impl TaskSummary {
             subtasks_count: task.subtasks.count(),
             comments_count: task.comments.count(),
         }
+    }
+}
+
+/// The `{id, key, title}` shape that links to a task.
+#[derive(Clone, Debug, Serialize)]
+pub struct TaskRef {
+    pub id: i64,
+    pub key: String,
+    pub title: String,
+}
+
+impl TaskRef {
+    pub fn new(task: &Task, project: &Project) -> Self {
+        Self {
+            id: task.id,
+            key: task.key(project),
+            title: task.title.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ColumnRef {
+    pub id: i64,
+    pub name: String,
+}
+
+/// Everything the task page and edit form show about the task itself.
+#[derive(Clone, Debug, Serialize)]
+pub struct TaskDetail {
+    #[serde(flatten)]
+    pub summary: TaskSummary,
+    pub description: Option<String>,
+    pub estimate_minutes: Option<i32>,
+    pub recurrence: Recurrence,
+    pub reporter: UserRef,
+    pub parent: Option<TaskRef>,
+    pub column: ColumnRef,
+}
+
+impl TaskDetail {
+    pub async fn load(project: &Project, task_id: i64) -> laravel::Result<Self> {
+        let task = Task::query()
+            .with((Task::assignee, Task::labels, Task::reporter, Task::parent, Task::column))
+            .with_count((Task::subtasks, Task::comments))
+            .find_or_fail(task_id)
+            .await?;
+
+        Ok(Self {
+            summary: TaskSummary::new(&task, project),
+            description: task.description.clone(),
+            estimate_minutes: task.estimate_minutes,
+            recurrence: task.recurrence,
+            reporter: UserRef::from(&*task.reporter),
+            parent: task.parent.as_ref().map(|parent| TaskRef::new(parent, project)),
+            column: ColumnRef {
+                id: task.column.id,
+                name: task.column.name.clone(),
+            },
+        })
     }
 }

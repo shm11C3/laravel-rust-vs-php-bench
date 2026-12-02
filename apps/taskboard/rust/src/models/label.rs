@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use laravel::model::{BelongsTo, BelongsToMany, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -27,6 +29,22 @@ impl Label {
             .exists()
             .await
     }
+
+    /// Whether every ID names one of the project's labels.
+    pub async fn all_belong_to(project_id: i64, ids: &[i64]) -> laravel::Result<bool> {
+        let ids: Vec<i64> = ids.iter().copied().collect::<BTreeSet<_>>().into_iter().collect();
+
+        if ids.is_empty() {
+            return Ok(true);
+        }
+
+        let found = Label::query()
+            .filter(Label::project_id.eq(project_id) & Label::id.is_in(&ids))
+            .count()
+            .await?;
+
+        Ok(usize::try_from(found).is_ok_and(|found| found == ids.len()))
+    }
 }
 
 /// The `{id, name, color}` shape pages use for a label.
@@ -35,6 +53,20 @@ pub struct LabelRef {
     pub id: i64,
     pub name: String,
     pub color: String,
+}
+
+impl LabelRef {
+    /// The project's labels, by name.
+    pub async fn all_in(project_id: i64) -> laravel::Result<Vec<LabelRef>> {
+        let labels = Label::query()
+            .filter(Label::project_id.eq(project_id))
+            .order_by(Label::name)
+            .order_by(Label::id)
+            .get()
+            .await?;
+
+        Ok(labels.iter().map(LabelRef::from).collect())
+    }
 }
 
 impl From<&Label> for LabelRef {

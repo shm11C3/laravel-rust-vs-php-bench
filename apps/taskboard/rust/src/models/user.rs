@@ -6,6 +6,7 @@ use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 use serde::Serialize;
 
 use crate::models::{Membership, Task, UserNotification};
@@ -32,6 +33,15 @@ pub struct User {
     pub assigned_tasks: HasMany<Task>,
     #[has_many]
     pub notifications: HasMany<UserNotification>,
+}
+
+impl User {
+    /// Today's date where the user lives, or in UTC when their timezone isn't recognized.
+    pub fn today(&self) -> Date {
+        laravel::now()
+            .in_tz(&self.timezone)
+            .map_or_else(|_| laravel::time::today(), |now| now.date())
+    }
 }
 
 /// The `{id, name}` shape pages use whenever they show a person.

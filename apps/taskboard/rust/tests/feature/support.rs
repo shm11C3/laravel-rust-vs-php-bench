@@ -1,4 +1,4 @@
-use app::models::{Column, Membership, Organization, Project, Role, User};
+use app::models::{Column, Membership, Organization, Project, Role, Task, User};
 use laravel::model::create;
 use laravel::testing::TestRequest;
 use serde_json::Value;
@@ -65,6 +65,13 @@ pub async fn project_with_board(organization: &Organization) -> laravel::Result<
     }
 
     Ok((project, columns))
+}
+
+/// A task at the end of `column`.
+pub async fn task_in(project: &Project, column: &Column) -> laravel::Result<Task> {
+    let position = i32::try_from(column.tasks().count().await?)?;
+
+    create!(Task::factory() { project, column, position }).await
 }
 
 /// A user from a different organization, who must not learn the record exists.
