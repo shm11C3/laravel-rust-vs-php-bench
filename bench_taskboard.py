@@ -4,7 +4,11 @@ Rust runs on a copy of apps/taskboard/rust with sccache off and its own build di
 copy inside the bench-php-app volume, served by `php artisan serve` with opcache revalidating on
 every request, like bench_devloop.py.
 
-usage: python3 bench_taskboard.py <work-dir> <results.json> [rust|php ...]
+`rust-split` measures apps/taskboard/rust-split, the same app split into a workspace of 10 crates.
+It edits the same three files as `rust`: the domain and model files live in the core crate there and
+the handler in a leaf crate.
+
+usage: python3 bench_taskboard.py <work-dir> <results.json> [rust|rust-split|php ...]
 """
 
 import json
@@ -37,22 +41,56 @@ def marked(app, rel):
     return Editor(path, MARKER_PATTERN, MARKER_TEMPLATE)
 
 
+SPLIT_CRATES = ["core", "http", "domain", "account", "projects", "organizations", "tasks", "api", "listeners"]
+VARIANTS = {
+    "rust": {
+        "dir": "rust",
+        "packages": ["taskboard"],
+        "binary": "taskboard",
+        "domain": "src/support/recurrence.rs",
+        "handler": "src/http/handlers/dashboard.rs",
+        "model": "src/models/task.rs",
+        "unit": ["cargo", "test", "--lib"],
+        "clippy": ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],
+    },
+    "rust-split": {
+        "dir": "rust-split",
+        "packages": ["taskboard-split"] + [f"taskboard-{c}" for c in SPLIT_CRATES],
+        "binary": "taskboard-split",
+        "domain": "crates/core/src/support/recurrence.rs",
+        "handler": "crates/account/src/handlers/dashboard.rs",
+        "model": "crates/core/src/models/task.rs",
+        "unit": ["cargo", "test", "-p", "taskboard-core", "--lib"],
+        "clippy": ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+    },
+}
+
+
+def clean_args(packages, release=False):
+    args = ["cargo", "clean"] + (["--release"] if release else [])
+    for package in packages:
+        args += ["-p", package]
+    return args
+
+
 def median(xs):
     return statistics.median(xs)
 
 
-def rust(work, env):
-    app = os.path.join(work, "rust")
+def rust(work, env, variant="rust"):
+    v = VARIANTS[variant]
+    app = os.path.join(work, v["dir"])
     if os.path.exists(app):
         shutil.rmtree(app)
+    # Symlinks are copied as their targets, so rust-split's link to the shared pages still resolves...
     shutil.copytree(
-        os.path.join(APP, "rust"), app, ignore=shutil.ignore_patterns("target", "node_modules", ".DS_Store")
+        os.path.join(APP, v["dir"]), app, ignore=shutil.ignore_patterns("target", "node_modules", ".DS_Store")
     )
-    domain = marked(app, "src/support/recurrence.rs")
-    handler = marked(app, "src/http/handlers/dashboard.rs")
-    model = marked(app, "src/models/task.rs")
+    domain = marked(app, v["domain"])
+    handler = marked(app, v["handler"])
+    model = marked(app, v["model"])
     result = {}
-    print("[rust taskboard]", flush=True)
+    print(f"[{variant} taskboard]", flush=True)
 
     t, _ = run(["cargo", "build"], app, env)
     result["cold_build"] = t
@@ -60,7 +98,7 @@ def rust(work, env):
 
     fresh = []
     for _ in range(REPS_FRESH):
-        run(["cargo", "clean", "-p", "taskboard"], app, env)
+        run(clean_args(v["packages"]), app, env)
         t, _ = run(["cargo", "build"], app, env)
         fresh.append(t)
     result["fresh_build"] = fresh
@@ -71,16 +109,16 @@ def rust(work, env):
     result["incr_build_model"] = series("incr_build_model", REPS_INCR, model, ["cargo", "build"], app, env)
     result["incr_check"] = series("incr_check", REPS_INCR, domain, ["cargo", "check"], app, env)
     result["incr_clippy"] = series(
-        "incr_clippy", REPS_TEST, domain, ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"], app, env
+        "incr_clippy", REPS_TEST, domain, v["clippy"], app, env
     )
     result["incr_unit_test_build"] = series(
-        "incr_unit_test_build", REPS_TEST, domain, ["cargo", "test", "--lib", "--no-run"], app, env
+        "incr_unit_test_build", REPS_TEST, domain, v["unit"] + ["--no-run"], app, env
     )
     result["incr_feature_test_build"] = series(
         "incr_feature_test_build", REPS_TEST, domain, ["cargo", "test", "--test", "feature", "--no-run"], app, env
     )
 
-    for suite, command in [("unit", ["cargo", "test", "--lib"]), ("feature", ["cargo", "test", "--test", "feature"])]:
+    for suite, command in [("unit", v["unit"]), ("feature", ["cargo", "test", "--test", "feature"])]:
         run(command, app, env)
         times, output = [], ""
         for _ in range(2):
@@ -91,7 +129,7 @@ def rust(work, env):
         result[f"{suite}_tests_passed"] = passed(output)
         print(f"  {suite}_test_run: {['%.2f' % t for t in times]} ({passed(output)} tests)", flush=True)
 
-    binary = os.path.join(app, "target/debug/taskboard")
+    binary = os.path.join(app, "target/debug", v["binary"])
     run([binary, "migrate:fresh"], app, env)
     totals = []
     for _ in range(3):
@@ -112,14 +150,33 @@ def rust(work, env):
     release = []
     run(["cargo", "build", "--release"], app, env)
     for _ in range(2):
-        run(["cargo", "clean", "--release", "-p", "taskboard"], app, env)
+        run(clean_args(v["packages"], release=True), app, env)
         t, _ = run(["cargo", "build", "--release"], app, env)
         release.append(t)
     result["release_fresh_build"] = release
     print(f"  release_fresh_build: {['%.2f' % t for t in release]}", flush=True)
 
+    run(clean_args(v["packages"]), app, env)
+    run(["cargo", "build", "--timings"], app, env)
+    result["fresh_build_units"] = timing_units(app, v["packages"])
+
     shutil.rmtree(app)
     return result
+
+
+def timing_units(app, packages):
+    """Start and duration of each workspace crate's lib/bin unit from the last `cargo build --timings`."""
+    with open(os.path.join(app, "target/cargo-timings/cargo-timing.html")) as f:
+        html = f.read()
+    units = json.loads(re.search(r"const UNIT_DATA = (\[.*?\]);", html, re.S).group(1))
+    rows = [
+        {"name": u["name"], "target": u["target"].strip(), "start": round(u["start"], 2), "duration": round(u["duration"], 2)}
+        for u in units
+        if u["name"] in packages and "build-script" not in u["target"]
+    ]
+    for row in sorted(rows, key=lambda r: r["start"]):
+        print(f"    {row['name']}{row['target'] and ' ' + row['target']}: start {row['start']:.1f}s, {row['duration']:.1f}s", flush=True)
+    return rows
 
 
 def php():
@@ -207,7 +264,7 @@ def main():
 
     results = json.load(open(out)) if os.path.exists(out) else {}
     for target in targets:
-        results[target] = rust(work, env) if target == "rust" else php()
+        results[target] = php() if target == "php" else rust(work, env, target)
         with open(out, "w") as f:
             json.dump(results, f, indent=2)
     shutil.rmtree(os.path.join(work, "build-dir"), ignore_errors=True)

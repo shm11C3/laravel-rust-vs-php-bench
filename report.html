@@ -102,6 +102,8 @@ pre { margin: 0; background: var(--code-bg); border-radius: 8px; padding: 0.8rem
 
 ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; max-width: 42rem; }
 .note { font-size: 0.82rem; color: var(--muted); }
+.src { font-size: 0.8rem; color: var(--muted); line-height: 1.9; }
+.src code { font-size: 0.95em; }
 @media (prefers-reduced-motion: no-preference) { .chart path.series { transition: opacity .15s; } }
 </style>
 
@@ -110,6 +112,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
     <span class="eyebrow">laravel-rust 0.1.4 × Laravel 13.45 · Apple M4</span>
     <h1>Laravel Rust vs PHP ベンチマーク</h1>
     <p class="lede">Laravel for Rust と Laravel（PHP）で同じアプリを書き、開発体験を比べました。比べたのはビルド時間、編集してから画面が返るまでの時間、テスト、CI、コード量で、本番の実行性能は測っていません。題材は3つです。生成した CRUD リソース（0〜100個）、ドメインロジックや非同期処理を足した複雑版（最大100個、単体テスト2000件）、両方で1万行を超える実アプリ「Taskboard」です。</p>
+    <p class="src">ソースコード: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench">github.com/shm11c3/laravel-rust-vs-php-bench</a>（計測スクリプト、生成テンプレート、両方のアプリ、生データ、再計測の手順）</p>
     <nav class="toc" aria-label="目次">
       <a href="#loop">開発ループ</a><a href="#build">ビルド時間</a><a href="#tests">テスト</a><a href="#crates">クレート分割</a><a href="#complex">複雑版</a><a href="#taskboard">Taskboard</a><a href="#ci">CI</a><a href="#code">コード量</a><a href="#takeaways">わかったこと</a><a href="#method">計測条件</a>
     </nav>
@@ -169,6 +172,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </details>
     </figure>
     <p>Rust の「起動〜初回応答」が1.3〜2.5秒あるのは、ビルドし直したばかりのバイナリだからです。一度実行したバイナリなら、起動は0.02〜0.09秒でした。新しい実行ファイルを macOS が初回実行時に検査しているためと考えられます。</p>
+    <p class="src">計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/e2e_rust.py"><code>e2e_rust.py</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_devloop.py"><code>bench_devloop.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/e2e_rust.json"><code>results/e2e_rust.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/devloop.json"><code>results/devloop.json</code></a></p>
   </section>
 
   <section id="build">
@@ -195,6 +199,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </details>
     </figure>
     <p>依存クレートを含むフルコールドビルドは、0リソースで42秒、100リソースで70秒でした。同じ条件で測り直すと15〜25%ほどばらつきます。50リソースを測り直したときは、フレッシュ15.4秒、編集後の build 3.1秒でした。</p>
+    <p class="src">計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_rust.py"><code>bench_rust.py</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/gen_rust.py"><code>gen_rust.py</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/templates/rust"><code>templates/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/rust-app"><code>rust-app/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/rust.json"><code>results/rust.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/rust-recheck-50.json"><code>results/rust-recheck-50.json</code></a></p>
   </section>
 
   <section id="tests">
@@ -228,6 +233,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
         </table></div>
       </details>
     </figure>
+    <p class="src">計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_rust.py"><code>bench_rust.py</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/templates/rust/tests"><code>templates/rust/tests/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/templates/php/tests"><code>templates/php/tests/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/rust-per-file-0-50.json"><code>results/rust-per-file-0-50.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/devloop.json"><code>results/devloop.json</code></a></p>
   </section>
 
   <section id="crates">
@@ -254,6 +260,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </details>
     </figure>
     <p>フレッシュビルドは5〜10クレートで半分以下になりました。末端のクレートを編集したときは、再コンパイルがそのクレートとアプリ本体だけで済むので、分けるほど速くなります。共通クレートを編集すると全クレートが再コンパイルされるので、20クレートではクレートごとの固定コストが上回り、分割なしより遅くなりました。</p>
+    <p class="src">計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/gen_workspace.py"><code>gen_workspace.py</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_workspace.py"><code>bench_workspace.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/workspace.json"><code>results/workspace.json</code></a></p>
   </section>
 
   <section id="complex">
@@ -276,6 +283,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </tbody>
     </table></div>
     <p>単体テスト2000件の実行は Rust で0.24秒です。ただし、ドメインのコードを1行変えると、実行の前に5.4秒の再ビルドが要ります。PHP は再ビルドなしで0.45秒です。1リソースのコード量は、Rust が本体352行（10ファイル）、PHP が551行（28ファイル）でした。</p>
+    <p class="src">計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_complex.py"><code>bench_complex.py</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/templates/rust-complex"><code>templates/rust-complex/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/templates/php-complex"><code>templates/php-complex/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/complex.json"><code>results/complex.json</code></a></p>
   </section>
 
   <section id="taskboard">
@@ -315,6 +323,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       <div class="chart" id="c-passes"></div>
     </figure>
     <p>1行編集後のビルドは、ドメイン・ハンドラ・モデルのどれを変えても約5秒でした。1つのクレートなので、どこを変えても同じ範囲がインクリメンタルに再コンパイルされます。フィーチャーテストの実行は Rust が PHP の約5分の1でした。</p>
+    <p class="src">アプリと計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust"><code>apps/taskboard/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/php"><code>apps/taskboard/php/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/SPEC.md"><code>apps/taskboard/SPEC.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/CONTRACT.md"><code>apps/taskboard/CONTRACT.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_taskboard.py"><code>bench_taskboard.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard.json"><code>results/taskboard.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-time-passes.txt"><code>results/taskboard-time-passes.txt</code></a></p>
   </section>
 
   <section id="ci">
@@ -344,6 +353,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </details>
     </figure>
     <p>Rust で一番遅いのは、どの回も release ビルドかテストのためのコンパイルで、テストの実行そのものは数秒です。キャッシュがあると、生成アプリでは Rust の時間が約3分の1〜3分の2になりました。Taskboard ではキャッシュがあっても単体テストのジョブが速くなりません。rust-cache が保存するのは依存クレートだけで、重いアプリのクレートは毎回コンパイルし直すためです。単体テスト、フィーチャーテスト、clippy、release ビルドはそれぞれ別の設定でアプリをコンパイルするので、並列のジョブがそれぞれアプリ全体をコンパイルします。PHP はどのジョブも30〜45秒で、その大半はセットアップと Postgres の起動でした。</p>
+    <p class="src">計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/.github/workflows/bench-ci.yml"><code>.github/workflows/bench-ci.yml</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/ci_timings.py"><code>ci_timings.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/ci.json"><code>results/ci.json</code></a></p>
   </section>
 
   <section id="code">
@@ -418,6 +428,7 @@ public function store(PostRequest $request): RedirectResponse
         <tr><td><code>$this-&gt;actingAs($user)-&gt;post(...)</code></td><td><code>app.post(...).acting_as(&amp;user)</code></td></tr>
       </tbody>
     </table></div>
+    <p class="src">比べたコード: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/templates/rust"><code>templates/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/templates/php"><code>templates/php/</code></a></p>
   </section>
 
   <section id="takeaways">
@@ -444,7 +455,8 @@ public function store(PostRequest $request): RedirectResponse
         <tr><th>中央値</th><td>フレッシュビルド3回、編集後のビルド5回、テストのビルド3回、実行2回。実行ごとに15〜25%ほどばらつきます</td></tr>
       </tbody>
     </table></div>
-    <p class="note">PHP は Docker（Linux VM）上、Rust は macOS 上で直接動かしています。CPU 性能はほぼ同じですが、ファイル I/O と初回実行の検査には差があります。ソース、生データ、再計測の手順は <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench">github.com/shm11c3/laravel-rust-vs-php-bench</a> にあります。</p>
+    <p class="note">PHP は Docker（Linux VM）上、Rust は macOS 上で直接動かしています。CPU 性能はほぼ同じですが、ファイル I/O と初回実行の検査には差があります。</p>
+    <p class="src">環境の準備: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/setup.sh"><code>setup.sh</code></a> · 再計測の手順: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench#再計測">README の「再計測」</a></p>
   </section>
 </main>
 
