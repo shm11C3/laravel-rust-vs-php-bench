@@ -1,7 +1,7 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
-import { Button, buttonClass, Field, Select, TextInput } from '../../components/form';
+import { Button, buttonClass, Field, InputError, Select, TextInput } from '../../components/form';
 import { ProjectNav } from '../../components/nav';
 import TaskFilterFields from '../../components/TaskFilterFields';
 import TaskList from '../../components/TaskList';
@@ -33,6 +33,8 @@ export default function TasksIndex({ project, tasks, filters, members, labels, s
     const [draft, setDraft] = useState<TaskFilters>(filters);
     const saveForm = useForm({ name: '', filters: {} as Record<string, string> });
     const exportForm = useForm({ status: 'all' as TaskStatus });
+    const importForm = useForm<{ file: File | null }>({ file: null });
+    const [importKey, setImportKey] = useState(0);
     const applied = compactFilters(filters);
 
     const apply = (event: FormEvent) => {
@@ -54,6 +56,18 @@ export default function TasksIndex({ project, tasks, filters, members, labels, s
     const requestExport = (event: FormEvent) => {
         event.preventDefault();
         exportForm.post(`/projects/${project.id}/exports`, { preserveScroll: true });
+    };
+
+    const requestImport = (event: FormEvent) => {
+        event.preventDefault();
+        importForm.post(`/projects/${project.id}/imports`, {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                importForm.reset();
+                setImportKey((key) => key + 1);
+            },
+        });
     };
 
     return (
@@ -141,6 +155,34 @@ export default function TasksIndex({ project, tasks, filters, members, labels, s
                             </Button>
                         </form>
                     </Card>
+                    {!project.archived_at && (
+                        <Card title="Import CSV">
+                            <form onSubmit={requestImport} className="flex flex-col gap-3">
+                                <input
+                                    key={importKey}
+                                    type="file"
+                                    accept=".csv,.txt,text/csv,text/plain"
+                                    aria-label="CSV file"
+                                    required
+                                    className="text-sm file:mr-2 file:rounded-md file:border file:border-zinc-300 file:bg-white file:px-2 file:py-1 file:text-sm"
+                                    onChange={(event) => importForm.setData('file', event.target.files?.[0] ?? null)}
+                                />
+                                <p className="text-xs text-zinc-500">
+                                    Up to 2 MB. The first row names the columns: title (required), description,
+                                    priority, assignee_email, due_on, estimate_minutes, labels (separated by ;). We
+                                    email you the result.
+                                </p>
+                                <InputError message={importForm.errors.file} />
+                                <Button
+                                    type="submit"
+                                    variant="secondary"
+                                    disabled={importForm.processing || importForm.data.file === null}
+                                >
+                                    Import tasks
+                                </Button>
+                            </form>
+                        </Card>
+                    )}
                 </div>
             </div>
         </AppLayout>

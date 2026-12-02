@@ -2,7 +2,7 @@ import { router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import { RoleBadge } from '../../components/badges';
-import { Button, Field, Select, TextInput } from '../../components/form';
+import { Button, Field, InputError, Select, TextInput } from '../../components/form';
 import { OrganizationNav } from '../../components/nav';
 import { Card, EmptyState, PageHeader, Table, Td } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
@@ -96,6 +96,7 @@ export default function InvitationsIndex({ organization, invitations }: Props) {
                                 ))}
                             </Select>
                         </Field>
+                        <InputError message={(form.errors as Record<string, string | undefined>).plan} />
                         <Button type="submit" disabled={form.processing}>
                             Send invitation
                         </Button>

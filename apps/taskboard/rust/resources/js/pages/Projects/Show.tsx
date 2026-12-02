@@ -48,7 +48,7 @@ export default function ProjectsShow({ project, columns, members, can }: Props) 
     const { errors } = usePage().props;
     const [moveError, setMoveError] = useState<string | null>(null);
     const [dragging, setDragging] = useState<number | null>(null);
-    const boardError = moveError ?? firstError(errors.column);
+    const boardError = moveError ?? firstError(errors.column) ?? firstError(errors.plan);
 
     const move = ({ taskId, columnId, position }: Move) => {
         setMoveError(null);

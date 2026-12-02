@@ -400,3 +400,171 @@ Webhook のイベント名: `task.created`, `task.updated`, `task.moved`, `task.
   - Tailwind の `@source` に Rust 側の `resources/js` を加えます。
   - Vite の `resolve.dedupe` に `react`, `react-dom`, `@inertiajs/react` を入れます。
   - テストには不要です。
+
+## 拡張（第4段階）
+
+両方の実装を1万行以上にするために、実際のタスク管理アプリにある7つの機能を足します。上の共通の約束（権限、404/403、入力エラー、JSON の形）は、ここでもすべて同じです。
+
+### 追加するテーブル
+
+| モデル | 主な列 |
+|---|---|
+| Milestone | project_id, name, description, starts_on, due_on, closed_at |
+| TaskDependency | task_id, blocked_by_id（一意の組。同じプロジェクトのタスク同士） |
+| ApiToken | user_id, name, token_hash（SHA-256 の16進、一意）, abilities（JSON 配列: read/write）, last_used_at, expires_at |
+| TaskTemplate | project_id, name, title, description, priority, estimate_minutes, label_ids（JSON）, checklist（JSON の文字列配列） |
+
+tasks には milestone_id（null 可）を足します。
+
+### A. マイルストーン
+
+| メソッドと URL | ページ / → | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /projects/{project}/milestones | `Milestones/Index` {project, milestones: [milestone + progress {total, done, percent}]} | 未完了（closed_at null）が先、次に due_on の昇順 | プロジェクトを見る |
+| POST /projects/{project}/milestones | → /projects/{p}/milestones | name 必須・100字以内・プロジェクト内で一意。description は null 可・2000字以内。starts_on と due_on は null 可の日付で、両方あるなら due_on ≥ starts_on（`due_on` エラー） | タスクを書く |
+| GET /milestones/{milestone} | `Milestones/Show` {project, milestone (+ progress), tasks: TaskSummary[], burndown: [{date, remaining}]} | | プロジェクトを見る |
+| PUT /milestones/{milestone} | → /milestones/{m} | 作成と同じ | タスクを書く |
+| DELETE /milestones/{milestone} | → /projects/{p}/milestones | タスクの milestone_id は null にする | タスクを書く |
+| POST /milestones/{milestone}/closure | → /milestones/{m} | closed_at を設定 | タスクを書く |
+| DELETE /milestones/{milestone}/closure | → /milestones/{m} | closed_at を null に | タスクを書く |
+
+- タスクの作成と更新は milestone_id（null 可、同じプロジェクトのもの。違えば `milestone_id` エラー）を受け付けます。
+- TaskSummary に `milestone_id` を足します。
+- Tasks/Create・Tasks/Edit・Tasks/Show の props に `milestones: [{id, name}]`（未完了のもの）を足します。
+- **進捗:** total はマイルストーンのタスク数、done はそのうち完了したものです。percent は done/total×100 を四捨五入した整数で、0件なら0です。
+- **バーンダウン:**
+  - 期間は starts_on（null なら最初のタスクの作成日、タスクもなければ今日）から、min(due_on, 今日)（due_on が null なら今日）までです。
+  - 各日について、その日の終わり（ユーザーの timezone）の時点で未完了のタスク数を出します。そのとき作成済みで、completed_at がないかその日より後のものです。
+  - 期間が逆転したら空配列です。純粋な関数にして単体テストします。
+
+### B. タスクの依存関係
+
+| メソッドと URL | → | 入力と検証 | 権限 |
+|---|---|---|---|
+| POST /tasks/{task}/dependencies | → /tasks/{t} | blocked_by_id 必須。同じプロジェクトのタスクで、自分自身でなく、重複がなく、循環を作らないこと（いずれも `blocked_by_id` エラー） | タスクを書く |
+| DELETE /task-dependencies/{task_dependency} | → /tasks/{t} | | タスクを書く |
+
+- 未完了のブロッカーがあるタスクは完了できません。
+  - 完了エンドポイントでは `task` エラーになります。
+  - done の列への移動では `column_id` エラーになります。
+  - 自動化の move_to_column では、その移動を飛ばします。
+- Tasks/Show の props に次を足します。
+  - `blocked_by: [{id（依存の id）, task: {id, key, title, completed_at}}]`
+  - `blocking: [同じ形]`
+- 循環の判定（グラフの到達可能性）は純粋な関数にして単体テストします。
+
+### C. 個人アクセストークンと JSON API
+
+| メソッドと URL | ページ / → | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /settings/tokens | `Tokens/Index` {tokens: [{id, name, abilities, last_used_at, expires_at, created_at}]} | | ログイン |
+| POST /settings/tokens | → /settings/tokens | name 必須・50字以内。abilities 必須・1件以上（read/write）。expires_in_days は null 可・1〜365 | ログイン |
+| DELETE /settings/tokens/{token} | → /settings/tokens | 他人のものは 404 | ログイン |
+
+- トークンの平文は `tb_` に続くランダムな40字です。作成直後に一度だけ、flash の `token` で返します（ページは `flash.token` か `props.flash.token` を読みます）。保存するのは SHA-256 だけです。
+
+API は `Authorization: Bearer <token>` で認証します。
+
+- 応答は JSON です。単体は `{data: ...}`、一覧は Laravel のページネーション形式です。
+- **失敗時の応答:**
+
+  | 状況 | 応答 |
+  |---|---|
+  | トークンがない・無効・期限切れ | 401 `{message}` |
+  | 能力が足りない（書き込みに write がない） | 403 |
+  | 見えないもの | 404 |
+  | 入力エラー | 422 `{message, errors: {項目: [メッセージ]}}` |
+  | 1トークンあたり毎分60回を超えた | 429 |
+
+- 成功したリクエストのたびに last_used_at を更新します。
+
+| メソッドと URL | 能力 | 内容 |
+|---|---|---|
+| GET /api/v1/projects | read | 見られるプロジェクト（全組織、アーカイブ済みを除く）。25件ずつ |
+| GET /api/v1/projects/{project} | read | プロジェクト + columns + labels |
+| GET /api/v1/projects/{project}/tasks | read | Web の一覧と同じフィルタ。TaskSummary |
+| POST /api/v1/projects/{project}/tasks | write | Web の作成と同じ入力と規則。201 で TaskSummary |
+| GET /api/v1/tasks/{task} | read | Tasks/Show の task と同じ形 |
+| PATCH /api/v1/tasks/{task} | write | 送った項目だけ更新（Web の更新の項目） |
+| DELETE /api/v1/tasks/{task} | write | 204 |
+| POST /api/v1/tasks/{task}/comments | write | body。201 で {id, body, user, created_at} |
+| GET /api/v1/tasks/{task}/time-entries | read | 作業時間の一覧と合計 |
+| POST /api/v1/tasks/{task}/time-entries | write | Web と同じ入力。201 |
+
+権限は Web と同じ判定を使います（トークンの持ち主として判定します）。
+
+### D. CSV インポート
+
+| メソッドと URL | → | 入力と検証 | 権限 |
+|---|---|---|---|
+| POST /projects/{project}/imports | → /projects/{p}/tasks | file 必須・2 MB 以内・拡張子 csv か txt。ImportTasks をキューに入れる | タスクを書く |
+
+ImportTasks の処理:
+
+- 1行目は見出しで、列名で読みます。順番は自由で、知らない列は無視します。
+  - 列名: title（必須）, description, priority, assignee_email, due_on, estimate_minutes, labels（`;` 区切りのラベル名）
+- 各行を検証し、正しい行だけタスクを作ります。最初の列に、作成と同じ処理（採番・イベント）で置きます。
+  - 存在しないラベル名は、そのプロジェクトに色 `#64748B` で作ります。
+  - assignee_email は割り当てられるユーザーであることが必要です。
+- 終わったら依頼者に `ImportFinishedMail` を送ります。内容は作成件数と、エラーの行番号・メッセージです。
+- 行の解析と検証は純粋な関数にして単体テストします。
+
+### E. プランの上限
+
+| プラン | プロジェクト（アーカイブ済みを除く） | メンバー（メンバーシップ + 未承諾かつ期限内の招待） |
+|---|---:|---:|
+| free | 3 | 5 |
+| team | 50 | 50 |
+| business | 無制限 | 無制限 |
+
+上限に達したときは、次のエラーにします。
+
+| 操作 | エラー |
+|---|---|
+| プロジェクトの作成 | `plan` エラー |
+| アーカイブの解除 | `plan` エラー |
+| 招待の作成 | `plan` エラー |
+| 招待の承諾 | `token` エラー |
+
+`Organizations/Show` に `usage: {projects, projects_limit, members, members_limit}` を足します（無制限は null）。上限の判定は純粋な関数にします。
+
+### F. タスクテンプレート
+
+| メソッドと URL | ページ / → | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /projects/{project}/templates | `Templates/Index` {project, templates, labels: LabelRef[]} | | プロジェクトを見る |
+| POST /projects/{project}/templates | → /projects/{p}/templates | name 必須・50字以内・プロジェクト内で一意。title 必須・200字以内。description は null 可。priority。estimate_minutes は null 可・1〜100000。label_ids はプロジェクトのラベル。checklist は文字列の配列（各500字以内、最大50件） | タスクを書く |
+| PUT /templates/{template} | → /projects/{p}/templates | 同上 | タスクを書く |
+| DELETE /templates/{template} | → /projects/{p}/templates | | タスクを書く |
+| POST /templates/{template}/tasks | → /tasks/{新しい id} | 入力なし。作成と同じ処理でタスクを作り、ラベルとチェックリストを付ける。テンプレートのラベルが削除されていれば飛ばす | タスクを書く |
+
+### G. 組織内検索
+
+| メソッドと URL | ページ | 入力と検証 | 権限 |
+|---|---|---|---|
+| GET /organizations/{organization}/search | `Search/Index` {organization, q, tasks: [TaskSummary + project: {id, key, name}], projects: [{id, key, name}], comments: [{id, excerpt, task: {id, key, title}, user: UserRef, created_at}]} | q は2〜100字（範囲外か空なら結果は空配列）。大文字小文字を無視した部分一致 | 組織を見る |
+
+- 見られるプロジェクトだけを対象にします。アーカイブ済みも含めます。
+- 一致の対象:
+  - タスク: タイトル、説明、または `KEY-番号` の完全一致
+  - プロジェクト: name か key
+  - コメント: 本文
+- 各種類とも最大20件で、新しい順です。
+- excerpt は、一致した位置の前後40字です。
+
+### ページ
+
+次の5ページを足します。
+
+- `Milestones/Index`, `Milestones/Show`
+- `Tokens/Index`
+- `Templates/Index`
+- `Search/Index`
+
+既存のページにも足します。
+
+- Tasks/Show: 依存関係、マイルストーン
+- Tasks/Create・Edit: milestone_id
+- プロジェクトのナビゲーション: マイルストーン、テンプレート、インポート
+- 組織のナビゲーション: 検索、プランの使用量
+- ユーザーメニュー: トークン

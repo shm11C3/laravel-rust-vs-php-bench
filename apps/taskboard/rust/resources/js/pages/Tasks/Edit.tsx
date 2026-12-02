@@ -1,28 +1,30 @@
 import { Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
-import { Button, buttonClass } from '../../components/form';
+import { Button, buttonClass, Field } from '../../components/form';
 import { ProjectNav } from '../../components/nav';
-import TaskFields, { type TaskFieldValues } from '../../components/TaskFields';
+import TaskFields, { MilestoneSelect, type TaskFieldValues } from '../../components/TaskFields';
 import { Card, PageHeader } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import type { LabelRef, Project, TaskDetail, UserRef } from '../../types';
+import type { LabelRef, MilestoneRef, Project, TaskDetail, UserRef } from '../../types';
 
 interface Props {
     task: TaskDetail;
     project: Project;
     members: UserRef[];
     labels: LabelRef[];
+    milestones?: MilestoneRef[];
 }
 
-export default function TasksEdit({ task, project }: Props) {
-    const form = useForm<TaskFieldValues>({
+export default function TasksEdit({ task, project, milestones = [] }: Props) {
+    const form = useForm<TaskFieldValues & { milestone_id: number | null }>({
         title: task.title,
         description: task.description,
         priority: task.priority,
         due_on: task.due_on,
         estimate_minutes: task.estimate_minutes,
         recurrence: task.recurrence,
+        milestone_id: task.milestone_id ?? null,
     });
 
     const submit = (event: FormEvent) => {
@@ -41,6 +43,14 @@ export default function TasksEdit({ task, project }: Props) {
                         errors={form.errors}
                         onChange={(key, value) => form.setData((data) => ({ ...data, [key]: value }))}
                     />
+                    <Field label="Milestone" htmlFor="milestone_id" error={form.errors.milestone_id}>
+                        <MilestoneSelect
+                            id="milestone_id"
+                            value={form.data.milestone_id}
+                            milestones={milestones}
+                            onChange={(value) => form.setData('milestone_id', value)}
+                        />
+                    </Field>
                     <div className="flex gap-2 sm:col-span-2">
                         <Button type="submit" disabled={form.processing}>
                             Save

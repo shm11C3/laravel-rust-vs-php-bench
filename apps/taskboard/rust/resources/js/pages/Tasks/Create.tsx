@@ -4,25 +4,27 @@ import type { FormEvent } from 'react';
 import { LabelChip } from '../../components/badges';
 import { Button, buttonClass, Field, InputError, numberOrNull, Select } from '../../components/form';
 import { ProjectNav } from '../../components/nav';
-import TaskFields, { type TaskFieldValues } from '../../components/TaskFields';
+import TaskFields, { MilestoneSelect, type TaskFieldValues } from '../../components/TaskFields';
 import { Card, PageHeader } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import type { ColumnRef, LabelRef, Project, UserRef } from '../../types';
+import type { ColumnRef, LabelRef, MilestoneRef, Project, UserRef } from '../../types';
 
 interface Props {
     project: Project;
     columns: ColumnRef[];
     members: UserRef[];
     labels: LabelRef[];
+    milestones?: MilestoneRef[];
 }
 
 interface CreateTaskData extends TaskFieldValues {
     column_id: number | null;
     assignee_id: number | null;
+    milestone_id: number | null;
     label_ids: number[];
 }
 
-export default function TasksCreate({ project, columns, members, labels }: Props) {
+export default function TasksCreate({ project, columns, members, labels, milestones = [] }: Props) {
     const form = useForm<CreateTaskData>({
         title: '',
         description: null,
@@ -32,6 +34,7 @@ export default function TasksCreate({ project, columns, members, labels }: Props
         due_on: null,
         estimate_minutes: null,
         recurrence: 'none',
+        milestone_id: null,
         label_ids: [],
     });
 
@@ -86,6 +89,14 @@ export default function TasksCreate({ project, columns, members, labels }: Props
                                 </option>
                             ))}
                         </Select>
+                    </Field>
+                    <Field label="Milestone" htmlFor="milestone_id" error={form.errors.milestone_id}>
+                        <MilestoneSelect
+                            id="milestone_id"
+                            value={form.data.milestone_id}
+                            milestones={milestones}
+                            onChange={(value) => form.setData('milestone_id', value)}
+                        />
                     </Field>
                     {labels.length > 0 && (
                         <fieldset className="sm:col-span-2">

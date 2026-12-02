@@ -1,5 +1,5 @@
 import { humanize } from '../lib/format';
-import { priorities, recurrences, type Priority, type Recurrence } from '../types';
+import { priorities, recurrences, type MilestoneRef, type Priority, type Recurrence } from '../types';
 import { Field, numberOrNull, Select, TextArea, TextInput } from './form';
 
 export interface TaskFieldValues {
@@ -85,5 +85,33 @@ export default function TaskFields({ data, errors, onChange }: Props) {
                 </Select>
             </Field>
         </>
+    );
+}
+
+interface MilestoneSelectProps {
+    id?: string;
+    value: number | null;
+    milestones: MilestoneRef[];
+    onChange: (value: number | null) => void;
+}
+
+/** Only open milestones are offered, so a task already on a closed one keeps it as an extra option. */
+export function MilestoneSelect({ id, value, milestones, onChange }: MilestoneSelectProps) {
+    const missing = value !== null && !milestones.some((milestone) => milestone.id === value);
+    return (
+        <Select
+            id={id}
+            aria-label={id ? undefined : 'Milestone'}
+            value={value ?? ''}
+            onChange={(event) => onChange(numberOrNull(event.target.value))}
+        >
+            <option value="">No milestone</option>
+            {missing && <option value={value}>Closed milestone #{value}</option>}
+            {milestones.map((milestone) => (
+                <option key={milestone.id} value={milestone.id}>
+                    {milestone.name}
+                </option>
+            ))}
+        </Select>
     );
 }

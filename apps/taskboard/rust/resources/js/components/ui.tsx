@@ -131,3 +131,28 @@ export function SubNav({ items }: { items: { href: string; label: string; active
         </nav>
     );
 }
+
+export function ProgressBar({ percent, label }: { percent: number; label?: string }) {
+    const width = Math.min(100, Math.max(0, percent));
+    return (
+        <div
+            role="progressbar"
+            aria-label={label}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={width}
+            className="h-2 w-full overflow-hidden rounded-full bg-zinc-100"
+        >
+            <div className="h-full rounded-full bg-emerald-500" style={{ width: `${width}%` }} />
+        </div>
+    );
+}
+
+export function ErrorBanner({ message }: { message?: string | null }) {
+    if (!message) return null;
+    return (
+        <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+            {message}
+        </div>
+    );
+}

@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { Badge, LabelChip, Labels, PriorityBadge } from '../../components/badges';
@@ -13,11 +13,12 @@ import {
     TextInput,
 } from '../../components/form';
 import { ProjectNav } from '../../components/nav';
+import { MilestoneSelect } from '../../components/TaskFields';
 import TaskList from '../../components/TaskList';
-import { Card, EmptyState } from '../../components/ui';
+import { Card, EmptyState, ErrorBanner } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { describeActivity, formatBytes, formatDateTime, formatMinutes, humanize } from '../../lib/format';
-import { useTimezone } from '../../lib/shared';
+import { firstError, useTimezone } from '../../lib/shared';
 import type {
     Activity,
     Attachment,
@@ -25,7 +26,9 @@ import type {
     ColumnRef,
     Comment,
     LabelRef,
+    MilestoneRef,
     ProjectRef,
+    TaskDependency,
     TaskDetail,
     TaskSummary,
     UserRef,
@@ -46,15 +49,21 @@ interface Props {
     members: UserRef[];
     activities: Activity[];
     can: { update: boolean; comment: boolean };
+    milestones?: MilestoneRef[];
+    blocked_by?: TaskDependency[];
+    blocking?: TaskDependency[];
 }
 
 const options = { preserveScroll: true };
 
 export default function TasksShow(props: Props) {
     const { task, project, can, columns, members } = props;
+    const { milestones = [], blocked_by = [], blocking = [] } = props;
     const archived = project.archived_at !== null;
     const writable = can.update && !archived;
     const commentable = can.comment && !archived;
+    const { errors } = usePage().props;
+    const openBlockers = blocked_by.filter((dependency) => dependency.task.completed_at === null).length;
 
     const toggleCompletion = () => {
         if (task.completed_at) router.delete(`/tasks/${task.id}/completion`, options);
@@ -89,6 +98,7 @@ export default function TasksShow(props: Props) {
                         <span className="font-mono text-base text-zinc-500">{task.key}</span>
                         <span className={task.completed_at ? 'text-zinc-500 line-through' : ''}>{task.title}</span>
                         {task.completed_at && <Badge tone="green">Done</Badge>}
+                        {!task.completed_at && openBlockers > 0 && <Badge tone="red">Blocked</Badge>}
                     </h1>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -115,6 +125,8 @@ export default function TasksShow(props: Props) {
                 </div>
             </div>
 
+            <ErrorBanner message={firstError(errors.task)} />
+
             <div className="grid gap-6 lg:grid-cols-3">
                 <div className="flex flex-col gap-6 lg:col-span-2">
                     <Card title="Description">
@@ -126,6 +138,7 @@ export default function TasksShow(props: Props) {
                     </Card>
                     <Checklist taskId={task.id} items={props.checklist_items} writable={writable} />
                     <Subtasks task={task} subtasks={props.subtasks} writable={writable} />
+                    <Dependencies taskId={task.id} blockedBy={blocked_by} blocking={blocking} writable={writable} />
                     <Comments taskId={task.id} comments={props.comments} commentable={commentable} />
                     <Attachments taskId={task.id} attachments={props.attachments} writable={writable} />
                     <Card title="Activity">
@@ -138,7 +151,13 @@ export default function TasksShow(props: Props) {
                 </div>
 
                 <div className="flex flex-col gap-6">
-                    <Details task={task} columns={columns} members={members} writable={writable} />
+                    <Details
+                        task={task}
+                        columns={columns}
+                        members={members}
+                        milestones={milestones}
+                        writable={writable}
+                    />
                     <TaskLabels taskId={task.id} current={task.labels} labels={props.labels} writable={writable} />
                     <Card
                         title="Time"
@@ -188,10 +207,11 @@ interface DetailsProps {
     task: TaskDetail;
     columns: ColumnRef[];
     members: UserRef[];
+    milestones: MilestoneRef[];
     writable: boolean;
 }
 
-function Details({ task, columns, members, writable }: DetailsProps) {
+function Details({ task, columns, members, milestones, writable }: DetailsProps) {
     const [errors, setErrors] = useState<Record<string, string>>({});
 
     const assign = (assigneeId: number | null) => {
@@ -205,6 +225,29 @@ function Details({ task, columns, members, writable }: DetailsProps) {
     const move = (columnId: number) => {
         router.post(`/tasks/${task.id}/move`, { column_id: columnId, position: null }, { onError: setErrors });
     };
+
+    // The update endpoint takes the whole field set, so the current values travel with the new milestone.
+    const setMilestone = (milestoneId: number | null) => {
+        router.put(
+            `/tasks/${task.id}`,
+            {
+                title: task.title,
+                description: task.description,
+                priority: task.priority,
+                due_on: task.due_on,
+                estimate_minutes: task.estimate_minutes,
+                recurrence: task.recurrence,
+                milestone_id: milestoneId,
+            },
+            { ...options, onError: setErrors, onSuccess: () => setErrors({}) },
+        );
+    };
+
+    const milestoneName =
+        task.milestone_id === null
+            ? null
+            : (milestones.find((milestone) => milestone.id === task.milestone_id)?.name ??
+              `Milestone #${task.milestone_id}`);
 
     return (
         <Card title="Details">
@@ -248,6 +291,32 @@ function Details({ task, columns, members, writable }: DetailsProps) {
                         </>
                     ) : (
                         (task.assignee?.name ?? 'Unassigned')
+                    )}
+                </Row>
+                <Row label="Milestone">
+                    {writable ? (
+                        <>
+                            <MilestoneSelect
+                                value={task.milestone_id}
+                                milestones={milestones}
+                                onChange={setMilestone}
+                            />
+                            {task.milestone_id !== null && (
+                                <Link
+                                    href={`/milestones/${task.milestone_id}`}
+                                    className="mt-1 inline-block text-xs text-zinc-600 hover:underline"
+                                >
+                                    View milestone
+                                </Link>
+                            )}
+                            <InputError message={errors.milestone_id} />
+                        </>
+                    ) : task.milestone_id !== null ? (
+                        <Link href={`/milestones/${task.milestone_id}`} className="hover:underline">
+                            {milestoneName}
+                        </Link>
+                    ) : (
+                        '—'
                     )}
                 </Row>
                 <Row label="Priority">
@@ -440,6 +509,87 @@ function Subtasks({ task, subtasks, writable }: { task: TaskDetail; subtasks: Ta
                     </Button>
                 </form>
             )}
+        </Card>
+    );
+}
+
+interface DependenciesProps {
+    taskId: number;
+    blockedBy: TaskDependency[];
+    blocking: TaskDependency[];
+    writable: boolean;
+}
+
+function Dependencies({ taskId, blockedBy, blocking, writable }: DependenciesProps) {
+    const form = useForm<{ blocked_by_id: number | null }>({ blocked_by_id: null });
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post(`/tasks/${taskId}/dependencies`, { ...options, onSuccess: () => form.reset() });
+    };
+
+    const remove = (dependency: TaskDependency) => {
+        if (confirm(`Remove the dependency on ${dependency.task.key}?`)) {
+            router.delete(`/task-dependencies/${dependency.id}`, options);
+        }
+    };
+
+    const list = (dependencies: TaskDependency[], empty: string) =>
+        dependencies.length === 0 ? (
+            <p className="text-sm text-zinc-400">{empty}</p>
+        ) : (
+            <ul className="divide-y divide-zinc-100">
+                {dependencies.map((dependency) => (
+                    <li key={dependency.id} className="flex items-center gap-3 py-1.5 text-sm">
+                        <span className="w-20 shrink-0 font-mono text-xs text-zinc-500">{dependency.task.key}</span>
+                        <Link
+                            href={`/tasks/${dependency.task.id}`}
+                            className={`min-w-0 flex-1 truncate hover:underline ${
+                                dependency.task.completed_at ? 'text-zinc-400 line-through' : ''
+                            }`}
+                        >
+                            {dependency.task.title}
+                        </Link>
+                        {dependency.task.completed_at ? <Badge tone="green">Done</Badge> : <Badge>Open</Badge>}
+                        {writable && (
+                            <button
+                                type="button"
+                                className="text-xs text-zinc-400 hover:text-red-600"
+                                onClick={() => remove(dependency)}
+                            >
+                                Remove
+                            </button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        );
+
+    return (
+        <Card title="Dependencies">
+            <h3 className="mb-1 text-xs font-medium text-zinc-500 uppercase">Blocked by</h3>
+            {list(blockedBy, 'Not blocked by any task.')}
+            {writable && (
+                <form onSubmit={submit} className="mt-2 flex gap-2">
+                    <div className="flex-1">
+                        <TextInput
+                            type="number"
+                            min={1}
+                            required
+                            aria-label="Blocking task ID"
+                            placeholder="Task ID (the number in its /tasks/ URL)"
+                            value={form.data.blocked_by_id ?? ''}
+                            onChange={(event) => form.setData('blocked_by_id', numberOrNull(event.target.value))}
+                        />
+                        <InputError message={form.errors.blocked_by_id} />
+                    </div>
+                    <Button type="submit" variant="secondary" disabled={form.processing}>
+                        Add blocker
+                    </Button>
+                </form>
+            )}
+            <h3 className="mt-4 mb-1 text-xs font-medium text-zinc-500 uppercase">Blocking</h3>
+            {list(blocking, 'Not blocking any task.')}
         </Card>
     );
 }

@@ -10,13 +10,22 @@ export function useTimezone(): string {
     return useShared().auth.user?.timezone ?? 'UTC';
 }
 
-/** Reads `flash.success` from the page's flash field or, as some backends send it, from shared props. */
-export function useFlashSuccess(): string | null {
+/** Reads a flash value from the page's flash field or, as some backends send it, from shared props. */
+function useFlash(key: 'success' | 'token'): string | null {
     const page = usePage<SharedProps>();
-    const fromFlash = page.flash?.success;
+    const fromFlash: unknown = (page.flash as Record<string, unknown> | undefined)?.[key];
     if (typeof fromFlash === 'string' && fromFlash !== '') return fromFlash;
-    const fromProps = page.props.flash?.success;
+    const fromProps = page.props.flash?.[key];
     return typeof fromProps === 'string' && fromProps !== '' ? fromProps : null;
+}
+
+export function useFlashSuccess(): string | null {
+    return useFlash('success');
+}
+
+/** The plaintext API token, sent once right after it is created. */
+export function useFlashToken(): string | null {
+    return useFlash('token');
 }
 
 /** Field errors are strings by default; some backends send arrays, so take the first message. */

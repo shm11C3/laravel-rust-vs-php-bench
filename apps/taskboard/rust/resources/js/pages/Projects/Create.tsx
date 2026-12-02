@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 
 import { Button, buttonClass, Field, Select, TextArea, TextInput, numberOrNull } from '../../components/form';
 import { OrganizationNav } from '../../components/nav';
-import { Card, PageHeader } from '../../components/ui';
+import { Card, ErrorBanner, PageHeader } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { OrganizationRef, UserRef, Visibility } from '../../types';
 
@@ -30,6 +30,7 @@ export default function ProjectsCreate({ organization, members }: Props) {
         <AppLayout title="New project">
             <OrganizationNav organization={organization} current="projects" />
             <PageHeader title="New project" />
+            <ErrorBanner message={(form.errors as Record<string, string | undefined>).plan} />
             <Card className="max-w-2xl">
                 <form onSubmit={submit} className="grid gap-4 sm:grid-cols-4">
                     <Field label="Key" htmlFor="key" error={form.errors.key} hint="2-6 letters, e.g. WEB">

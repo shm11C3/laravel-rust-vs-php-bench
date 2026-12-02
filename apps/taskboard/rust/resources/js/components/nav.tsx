@@ -4,7 +4,16 @@ import type { OrganizationRef } from '../types';
 import { Badge } from './badges';
 import { SubNav } from './ui';
 
-type ProjectTab = 'board' | 'tasks' | 'labels' | 'members' | 'activities' | 'saved-filters' | 'time-report';
+type ProjectTab =
+    | 'board'
+    | 'tasks'
+    | 'milestones'
+    | 'templates'
+    | 'labels'
+    | 'members'
+    | 'activities'
+    | 'saved-filters'
+    | 'time-report';
 
 interface ProjectNavProps {
     project: { id: number; key: string; name: string; organization_id: number; archived_at?: string | null };
@@ -16,6 +25,8 @@ export function ProjectNav({ project, current }: ProjectNavProps) {
     const tabs: [ProjectTab, string, string][] = [
         ['board', 'Board', base],
         ['tasks', 'Tasks', `${base}/tasks`],
+        ['milestones', 'Milestones', `${base}/milestones`],
+        ['templates', 'Templates', `${base}/templates`],
         ['labels', 'Labels', `${base}/labels`],
         ['members', 'Members', `${base}/members`],
         ['activities', 'Activity', `${base}/activities`],
@@ -40,7 +51,7 @@ export function ProjectNav({ project, current }: ProjectNavProps) {
     );
 }
 
-type OrganizationTab = 'overview' | 'projects' | 'members' | 'invitations' | 'automation' | 'webhooks';
+type OrganizationTab = 'overview' | 'projects' | 'members' | 'invitations' | 'automation' | 'webhooks' | 'search';
 
 interface OrganizationNavProps {
     organization: OrganizationRef;
@@ -57,6 +68,7 @@ export function OrganizationNav({ organization, current, canManage = true }: Org
         ['invitations', 'Invitations', `${base}/invitations`, canManage],
         ['automation', 'Automation', `${base}/automation-rules`, canManage],
         ['webhooks', 'Webhooks', `${base}/webhooks`, canManage],
+        ['search', 'Search', `${base}/search`, true],
     ];
 
     return (

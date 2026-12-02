@@ -50,6 +50,7 @@ export default function AppLayout({ title, children }: Props) {
                         </nav>
                         <div className="ml-auto flex items-center gap-3">
                             {auth.user && <span className="text-sm text-zinc-600">{auth.user.name}</span>}
+                            {navLink('/settings/tokens', 'API tokens')}
                             <Link
                                 href="/logout"
                                 method="post"

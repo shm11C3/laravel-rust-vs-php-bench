@@ -21,7 +21,7 @@ export interface AuthUser {
 export interface SharedProps {
     [key: string]: unknown;
     auth: { user: AuthUser | null };
-    flash?: { success?: string | null } | null;
+    flash?: { success?: string | null; token?: string | null } | null;
     unread_notifications: number;
 }
 
@@ -106,6 +106,7 @@ export interface TaskSummary {
     labels: LabelRef[];
     subtasks_count: number;
     comments_count: number;
+    milestone_id: number | null;
 }
 
 export interface TaskDetail extends TaskSummary {
@@ -279,4 +280,87 @@ export interface Webhook {
 export interface DurationTotal {
     minutes: number;
     formatted: string;
+}
+
+export interface MilestoneRef {
+    id: number;
+    name: string;
+}
+
+export interface MilestoneProgress {
+    total: number;
+    done: number;
+    percent: number;
+}
+
+export interface Milestone {
+    id: number;
+    project_id: number;
+    name: string;
+    description: string | null;
+    starts_on: string | null;
+    due_on: string | null;
+    closed_at: string | null;
+    created_at: string;
+    updated_at: string;
+    progress: MilestoneProgress;
+}
+
+export interface BurndownPoint {
+    date: string;
+    remaining: number;
+}
+
+/** One edge of the dependency graph as Tasks/Show sends it; `id` is the dependency row, not the task. */
+export interface TaskDependency {
+    id: number;
+    task: TaskRef & { completed_at: string | null };
+}
+
+export const tokenAbilities = ['read', 'write'] as const;
+export type TokenAbility = (typeof tokenAbilities)[number];
+
+export interface ApiToken {
+    id: number;
+    name: string;
+    abilities: string[];
+    last_used_at: string | null;
+    expires_at: string | null;
+    created_at: string;
+}
+
+export interface TaskTemplate {
+    id: number;
+    project_id: number;
+    name: string;
+    title: string;
+    description: string | null;
+    priority: Priority;
+    estimate_minutes: number | null;
+    label_ids: number[];
+    checklist: string[];
+    created_at: string;
+    updated_at: string;
+}
+
+/** Plan usage on Organizations/Show; a null limit means unlimited. */
+export interface PlanUsage {
+    projects: number;
+    projects_limit: number | null;
+    members: number;
+    members_limit: number | null;
+}
+
+export interface ProjectSummaryRef {
+    id: number;
+    key: string;
+    name: string;
+}
+
+export interface SearchComment {
+    id: number;
+    excerpt: string;
+    task: TaskRef;
+    user: UserRef;
+    created_at: string;
 }
