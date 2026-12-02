@@ -1,0 +1,12 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your import failed</h1>
+    <p>
+        Something went wrong while importing tasks into {{ project_name }}, so the import stopped.
+        Tasks from rows read before the problem were kept. Check the project, then upload the file again.
+    </p>
+
+    {{ mail.button("View tasks", tasks_url) }}
+{% endblock %}

@@ -9,7 +9,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{Membership, Task, UserNotification};
+use crate::models::{ApiToken, Membership, Task, UserNotification};
 
 #[model]
 #[derive(Authenticatable)]
@@ -33,6 +33,8 @@ pub struct User {
     pub assigned_tasks: HasMany<Task>,
     #[has_many]
     pub notifications: HasMany<UserNotification>,
+    #[has_many]
+    pub api_tokens: HasMany<ApiToken>,
 }
 
 impl User {
@@ -41,6 +43,14 @@ impl User {
         laravel::now()
             .in_tz(&self.timezone)
             .map_or_else(|_| laravel::time::today(), |now| now.date())
+    }
+
+    /// The date an instant falls on where the user lives, or in UTC when their timezone isn't
+    /// recognized.
+    pub fn local_date(&self, at: Timestamp) -> Date {
+        at.in_tz(&self.timezone)
+            .or_else(|_| at.in_tz("UTC"))
+            .map_or_else(|_| laravel::time::today(), |zoned| zoned.date())
     }
 }
 

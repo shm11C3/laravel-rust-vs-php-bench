@@ -2,6 +2,7 @@ pub mod automation_rules;
 pub mod invitations;
 pub mod memberships;
 pub mod projects;
+pub mod search;
 pub mod webhooks;
 
 use laravel::inertia::{self, Page, props};
@@ -81,10 +82,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, organization: Organi
         .await?;
 
     let members_count = organization.memberships().count().await?;
+    let usage = organization.usage().await?;
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization, role, projects, members_count },
+        props! { organization, role, projects, members_count, usage },
     ))
 }
 

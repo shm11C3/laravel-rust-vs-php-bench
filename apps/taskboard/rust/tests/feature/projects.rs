@@ -349,6 +349,7 @@ async fn the_board_shows_columns_with_their_tasks(app: Application) -> laravel::
                 "position": 0,
                 "completed_at": null,
                 "parent_id": null,
+                "milestone_id": null,
                 "labels": [{ "id": label.id, "name": "Bug", "color": "#FF0000" }],
                 "subtasks_count": 1,
                 "comments_count": 0,

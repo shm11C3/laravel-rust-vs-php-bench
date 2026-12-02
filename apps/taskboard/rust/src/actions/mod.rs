@@ -7,3 +7,4 @@ pub mod memberships;
 pub mod organizations;
 pub mod projects;
 pub mod tasks;
+pub mod templates;

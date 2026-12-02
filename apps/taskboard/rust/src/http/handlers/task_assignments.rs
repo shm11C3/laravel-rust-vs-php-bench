@@ -19,7 +19,7 @@ pub async fn update(
 
     user.authorize(ProjectPolicy::write_tasks, &project).await?;
 
-    tasks::ensure_assignable(&project, input.assignee_id).await?;
+    actions::tasks::ensure_assignable(&project, input.assignee_id).await?;
 
     let task = actions::tasks::assign(task, input.assignee_id, &user).await?;
 

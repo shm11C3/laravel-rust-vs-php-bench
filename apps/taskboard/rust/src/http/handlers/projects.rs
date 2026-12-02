@@ -1,10 +1,13 @@
 pub mod activities;
 pub mod columns;
 pub mod exports;
+pub mod imports;
 pub mod labels;
 pub mod members;
+pub mod milestones;
 pub mod saved_filters;
 pub mod tasks;
+pub mod templates;
 pub mod time_reports;
 
 use laravel::inertia::{self, Page, props};

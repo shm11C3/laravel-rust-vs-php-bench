@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use laravel::db::{Builder, Condition};
 use laravel::inertia::{self, Page, props};
+use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
-use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -13,7 +13,8 @@ use crate::actions::tasks::Draft;
 use crate::http::handlers::tasks;
 use crate::http::resources::TaskSummary;
 use crate::models::{
-    Column, Label, LabelRef, Priority, Project, ProjectPolicy, Recurrence, SavedFilter, Task, TaskStatus, User, UserRef,
+    Column, Label, LabelRef, Milestone, MilestoneRef, Priority, Project, ProjectPolicy, Recurrence, SavedFilter, Task,
+    TaskStatus, User, UserRef,
 };
 use crate::support::calendar;
 
@@ -60,6 +61,8 @@ pub struct NewTask {
     #[serde(default)]
     #[validate(max_items(100))]
     label_ids: Vec<i64>,
+    #[validate(exists(Milestone::id, filter = Milestone::project_id.eq(route::<Project>("project"))))]
+    milestone_id: Option<i64>,
 }
 
 enum AssigneeFilter {
@@ -136,8 +139,9 @@ impl TaskFilters {
 }
 
 impl NewTask {
-    fn into_draft(self) -> Draft {
-        Draft {
+    /// The column the task should go in, if one was chosen, and what it starts with.
+    pub fn into_parts(self) -> (Option<i64>, Draft) {
+        let draft = Draft {
             title: self.title,
             description: self.description,
             priority: self.priority,
@@ -147,8 +151,29 @@ impl NewTask {
             recurrence: self.recurrence,
             label_ids: self.label_ids,
             parent_id: None,
-        }
+            milestone_id: self.milestone_id,
+        };
+
+        (self.column_id, draft)
     }
+}
+
+/// One page of the project's tasks, newest first, narrowed by `filters`. The web list and the
+/// API share it.
+pub async fn page(project: &Project, user: &User, filters: &TaskFilters) -> laravel::Result<Paginator<TaskSummary>> {
+    let tasks = filters
+        .conditions(user, user.today())
+        .into_iter()
+        .fold(project.tasks(), Builder::filter)
+        .with((Task::assignee, Task::labels))
+        .with_count((Task::subtasks, Task::comments))
+        .order_by(Task::number.desc())
+        .paginate(PER_PAGE)
+        .await?
+        .with_query_string()
+        .map(|task| TaskSummary::new(&task, project));
+
+    Ok(tasks)
 }
 
 /// The project's tasks, newest first, narrowed by the filters in the query string.
@@ -159,17 +184,7 @@ pub async fn index(
 ) -> laravel::Result<Page> {
     user.authorize(ProjectPolicy::view, &project).await?;
 
-    let tasks = filters
-        .conditions(&user, user.today())
-        .into_iter()
-        .fold(project.tasks(), Builder::filter)
-        .with((Task::assignee, Task::labels))
-        .with_count((Task::subtasks, Task::comments))
-        .order_by(Task::number.desc())
-        .paginate(PER_PAGE)
-        .await?
-        .with_query_string()
-        .map(|task| TaskSummary::new(&task, &project));
+    let tasks = page(&project, &user, &filters).await?;
 
     let saved_filters = SavedFilter::query()
         .filter(SavedFilter::user_id.eq(user.id) & SavedFilter::project_id.eq(project.id))
@@ -198,10 +213,11 @@ pub async fn create(Authenticated(user): Authenticated<User>, project: Project) 
         .await?;
     let members = UserRef::all_of(project.assignees()).await?;
     let labels = LabelRef::all_in(project.id).await?;
+    let milestones = MilestoneRef::open_in(project.id).await?;
 
     Ok(inertia::render(
         "Tasks/Create",
-        props! { project, columns, members, labels },
+        props! { project, columns, members, labels, milestones },
     ))
 }
 
@@ -210,24 +226,8 @@ pub async fn store(
     project: Project,
     Valid(input): Valid<NewTask>,
 ) -> laravel::Result<Redirect> {
-    let columns = project.columns();
-    let column = match input.column_id {
-        Some(id) => columns.filter(Column::id.eq(id)).first().await?,
-        None => columns.order_by(Column::position).order_by(Column::id).first().await?,
-    };
-
-    let Some(column) = column else {
-        invalid!(column_id => "Choose one of the project's columns.");
-    };
-
-    if !column.is_done && !column.has_room().await? {
-        invalid!(column_id => "This column has reached its WIP limit.");
-    }
-
-    tasks::ensure_assignable(&project, input.assignee_id).await?;
-    tasks::ensure_labels_belong(&project, &input.label_ids).await?;
-
-    let task = actions::tasks::create(&project, &column, &user, input.into_draft()).await?;
+    let (column_id, draft) = input.into_parts();
+    let task = actions::tasks::add(&project, column_id, &user, draft).await?;
 
     Ok(redirect!(tasks::show, &task).with("success", "Task created."))
 }

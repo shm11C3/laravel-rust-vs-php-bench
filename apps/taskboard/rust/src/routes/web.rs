@@ -3,9 +3,9 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
-    column_positions, dashboard, invitation_acceptances, invitations, notification_reads, notifications, organizations,
-    project_archives, projects, registrations, sessions, task_assignments, task_completions, task_labels, task_moves,
-    task_watchers, tasks,
+    api_tokens, column_positions, dashboard, invitation_acceptances, invitations, milestone_closures,
+    notification_reads, notifications, organizations, project_archives, projects, registrations, sessions,
+    task_assignments, task_completions, task_labels, task_moves, task_watchers, tasks, template_tasks,
 };
 
 pub fn routes(route: &mut Router) {
@@ -28,6 +28,7 @@ pub fn routes(route: &mut Router) {
         resource!(organizations::projects::{index, create, store});
         resource!(organizations::automation_rules::{index, store, update, destroy}).shallow();
         resource!(organizations::webhooks::{index, store, update, destroy}).shallow();
+        route.get("/organizations/{organization}/search", organizations::search::index);
 
         route.get("/invitations/{invitation:token}", invitations::show);
         route.post("/invitation-acceptances", invitation_acceptances::store);
@@ -48,6 +49,16 @@ pub fn routes(route: &mut Router) {
         resource!(projects::saved_filters::{index, store, destroy}).shallow();
         route.get("/projects/{project}/time-report", projects::time_reports::show);
         resource!(projects::exports::{store});
+        resource!(projects::imports::{store});
+
+        resource!(projects::milestones::{index, store, show, update, destroy}).shallow();
+        route.post("/milestones/{milestone}/closure", milestone_closures::store);
+        route.delete("/milestones/{milestone}/closure", milestone_closures::destroy);
+
+        resource!(projects::templates::{index, store});
+        route.put("/templates/{task_template}", projects::templates::update);
+        route.delete("/templates/{task_template}", projects::templates::destroy);
+        route.post("/templates/{task_template}/tasks", template_tasks::store);
 
         resource!(projects::tasks::{index, create, store});
         resource!(tasks::{show, edit, update, destroy});
@@ -63,10 +74,16 @@ pub fn routes(route: &mut Router) {
         resource!(tasks::comments::{store, update, destroy}).shallow();
         resource!(tasks::attachments::{store, show, destroy}).shallow();
         resource!(tasks::time_entries::{index, store, destroy}).shallow();
+        route.post("/tasks/{task}/dependencies", tasks::dependencies::store);
+        route.delete("/task-dependencies/{task_dependency}", tasks::dependencies::destroy);
 
         route.get("/notifications", notifications::index);
         route.post("/notification-reads", notification_reads::store);
         route.delete("/notification-reads/{user_notification}", notification_reads::destroy);
+
+        route.get("/settings/tokens", api_tokens::index);
+        route.post("/settings/tokens", api_tokens::store);
+        route.delete("/settings/tokens/{api_token}", api_tokens::destroy);
     });
 
     route.fallback(async || laravel::abort(404));

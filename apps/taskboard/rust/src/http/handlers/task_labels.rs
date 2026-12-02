@@ -21,7 +21,7 @@ pub async fn update(
 
     user.authorize(ProjectPolicy::write_tasks, &project).await?;
 
-    tasks::ensure_labels_belong(&project, &input.label_ids).await?;
+    actions::tasks::ensure_labels_belong(&project, &input.label_ids).await?;
 
     actions::tasks::relabel(&task, &input.label_ids, &user).await?;
 

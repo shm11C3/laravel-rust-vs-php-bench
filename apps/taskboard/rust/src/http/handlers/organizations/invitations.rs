@@ -4,19 +4,45 @@ use laravel::mail;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
+use laravel::validation::{Rule, Rules, ValidatesRequest};
 use serde::Serialize;
 
+use crate::http::rules::{NotAMember, RoomForMember};
 use crate::mail::InvitationMail;
-use crate::models::{Invitation, Membership, Organization, OrganizationPolicy, Role, User, UserRef};
+use crate::models::{Invitation, Organization, OrganizationPolicy, Role, User, UserRef};
 
 #[laravel::input]
-#[validate(authorize(OrganizationPolicy::manage, route("organization")))]
 pub struct NewInvitation {
-    #[validate(required, email, max_length(255))]
+    #[validate(bail, required, email, max_length(255))]
     email: String,
     #[validate(required, one_of("admin", "member", "guest"))]
     role: Role,
+}
+
+impl ValidatesRequest for NewInvitation {
+    /// The organization's admins only, checked before the input is.
+    async fn authorize(request: &Request) -> laravel::Result<bool> {
+        let user: User = request.user().await?.or_abort(401)?;
+        let organization: Organization = request.model("organization").await?;
+
+        user.authorize(OrganizationPolicy::manage, &organization).await?;
+
+        Ok(true)
+    }
+
+    /// The invitee mustn't be a member yet, and the plan must have a seat for them.
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        let organization: Organization = request.model("organization").await?;
+
+        Ok(rules
+            .field(
+                "email",
+                [Rule::custom(NotAMember {
+                    organization: organization.clone(),
+                })],
+            )
+            .field("plan", [Rule::custom(RoomForMember { organization })]))
+    }
 }
 
 #[derive(Serialize)]
@@ -59,10 +85,6 @@ pub async fn store(
     organization: Organization,
     Valid(input): Valid<NewInvitation>,
 ) -> laravel::Result<Redirect> {
-    if is_member(&organization, &input.email).await? {
-        invalid!(email => "This person is already a member of the organization.");
-    }
-
     let invitation = db::transaction(async |_| {
         organization
             .invitations()
@@ -97,16 +119,6 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, invitation: Invit
     invitation.delete().await?;
 
     Ok(redirect!(index, &organization).with("success", "Invitation cancelled."))
-}
-
-async fn is_member(organization: &Organization, email: &str) -> laravel::Result<bool> {
-    let users = User::query().filter(same_email(email)).select_column(User::id);
-
-    organization
-        .memberships()
-        .filter(Membership::user_id.is_in(users))
-        .exists()
-        .await
 }
 
 fn same_email(email: &str) -> db::Condition {

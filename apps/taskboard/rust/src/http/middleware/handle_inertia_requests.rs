@@ -17,6 +17,8 @@ struct AuthUser {
 #[derive(Serialize)]
 struct Flash {
     success: Option<String>,
+    /// A new API token's plain text, shown once right after it's created.
+    token: Option<String>,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -28,11 +30,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             None => 0,
         };
 
+        let session = request.session().ok();
         let flash = Flash {
-            success: request
-                .session()
-                .ok()
-                .and_then(|session| session.get::<String>("success")),
+            success: session.as_ref().and_then(|session| session.get::<String>("success")),
+            token: session.as_ref().and_then(|session| session.get::<String>("token")),
         };
 
         let user = user.map(|user| AuthUser {

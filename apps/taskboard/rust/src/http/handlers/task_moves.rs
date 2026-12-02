@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::actions;
-use crate::http::handlers::projects;
+use crate::http::handlers::{projects, task_completions};
 use crate::models::{Column, Project, ProjectPolicy, Task, User};
 
 #[laravel::input]
@@ -26,6 +26,10 @@ pub async fn store(
     let Some(column) = project.columns().filter(Column::id.eq(input.column_id)).first().await? else {
         invalid!(column_id => "Choose one of the project's columns.");
     };
+
+    if task.is_held_back_from(&column).await? {
+        invalid!(column_id => task_completions::BLOCKED);
+    }
 
     if column.id != task.column_id && !column.has_room().await? {
         invalid!(column_id => "This column has reached its WIP limit.");

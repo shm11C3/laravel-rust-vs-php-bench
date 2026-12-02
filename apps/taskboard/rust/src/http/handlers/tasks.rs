@@ -1,6 +1,7 @@
 pub mod attachments;
 pub mod checklist_items;
 pub mod comments;
+pub mod dependencies;
 pub mod subtasks;
 pub mod time_entries;
 
@@ -9,21 +10,21 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
-use laravel::validation::invalid;
+use laravel::validation::{Rules, Sometimes, ValidatesRequest};
 use serde::Serialize;
 
 use crate::actions;
+use crate::http::forms;
 use crate::http::handlers::projects;
-use crate::http::resources::{ActivityEntry, TaskDetail, TaskSummary};
+use crate::http::resources::{ActivityEntry, DependencyEntry, TaskDetail, TaskSummary};
 use crate::models::{
-    Activity, Attachment, ChecklistItem, Column, Comment, Label, LabelRef, Priority, Project, ProjectPolicy,
+    Activity, Attachment, ChecklistItem, Column, Comment, LabelRef, MilestoneRef, Priority, Project, ProjectPolicy,
     Recurrence, Task, TimeEntry, User, UserRef, Watcher,
 };
 
 const ACTIVITY_LIMIT: u64 = 20;
 
 #[laravel::input(fills = Task)]
-#[validate(authenticated)]
 pub struct TaskChanges {
     #[validate(required, max_length(200))]
     title: String,
@@ -36,6 +37,21 @@ pub struct TaskChanges {
     estimate_minutes: Option<i32>,
     #[serde(default)]
     recurrence: Recurrence,
+    /// Left out, the task keeps its milestone; `null` takes it out of the milestone.
+    milestone_id: Sometimes<Option<i64>>,
+}
+
+impl ValidatesRequest for TaskChanges {
+    async fn authorize(request: &Request) -> laravel::Result<bool> {
+        request.authenticated().await
+    }
+
+    /// A milestone must be one of the task's project.
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        let (_, project) = forms::submitter_and_project(request).await?;
+
+        Ok(rules.field("milestone_id", [forms::milestone_of(&project)]))
+    }
 }
 
 #[derive(Serialize)]
@@ -124,6 +140,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, task: Task) -> larav
         .get()
         .await?;
     let members = UserRef::all_of(project.assignees()).await?;
+    let milestones = MilestoneRef::open_in(project.id).await?;
+    let blocked_by = DependencyEntry::load(&task, &project, false).await?;
+    let blocking = DependencyEntry::load(&task, &project, true).await?;
     let activities = activity_rows(&task, &project).await?;
 
     let can = Abilities {
@@ -146,6 +165,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, task: Task) -> larav
             labels,
             columns,
             members,
+            milestones,
+            blocked_by,
+            blocking,
             activities,
             can,
         },
@@ -160,10 +182,11 @@ pub async fn edit(Authenticated(user): Authenticated<User>, task: Task) -> larav
     let detail = TaskDetail::load(&project, task.id).await?;
     let members = UserRef::all_of(project.assignees()).await?;
     let labels = LabelRef::all_in(project.id).await?;
+    let milestones = MilestoneRef::open_in(project.id).await?;
 
     Ok(inertia::render(
         "Tasks/Edit",
-        props! { task => detail, project, members, labels },
+        props! { task => detail, project, members, labels, milestones },
     ))
 }
 
@@ -193,25 +216,6 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, task: Task) -> la
     actions::tasks::delete(task).await?;
 
     Ok(redirect!(projects::show, &project).with("success", "Task deleted."))
-}
-
-/// Refuses an assignee who isn't a non-guest member able to see the project.
-pub async fn ensure_assignable(project: &Project, assignee_id: Option<i64>) -> laravel::Result<()> {
-    if let Some(assignee_id) = assignee_id
-        && !project.can_be_assigned(assignee_id).await?
-    {
-        invalid!(assignee_id => "The assignee must be a member who can see this project.");
-    }
-
-    Ok(())
-}
-
-pub async fn ensure_labels_belong(project: &Project, label_ids: &[i64]) -> laravel::Result<()> {
-    if !Label::all_belong_to(project.id, label_ids).await? {
-        invalid!(label_ids => "Choose labels from this project.");
-    }
-
-    Ok(())
 }
 
 async fn comment_rows(task: &Task, access: &ContributionAccess) -> laravel::Result<Vec<CommentRow>> {

@@ -2,12 +2,16 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Rule, Rules, ValidatesRequest, invalid};
 use serde::Serialize;
 
 use crate::actions;
 use crate::http::handlers::projects;
+use crate::http::rules::RoomForProject;
 use crate::models::{Membership, Organization, OrganizationPolicy, Project, User, UserRef, Visibility};
+
+/// Why a project can't be added or restored on the organization's plan.
+pub const PROJECT_LIMIT_REACHED: &str = "Your plan's project limit has been reached.";
 
 #[laravel::query]
 pub struct ProjectFilters {
@@ -16,7 +20,6 @@ pub struct ProjectFilters {
 }
 
 #[laravel::input(fills = Project)]
-#[validate(authorize(OrganizationPolicy::create_project, route("organization")))]
 pub struct NewProject {
     #[transform(uppercase)]
     #[validate(
@@ -33,6 +36,26 @@ pub struct NewProject {
     visibility: Visibility,
     #[fill(skip)]
     lead_id: Option<i64>,
+}
+
+impl ValidatesRequest for NewProject {
+    /// The organization's members, not its guests, checked before the input is.
+    async fn authorize(request: &Request) -> laravel::Result<bool> {
+        let user: User = request.user().await?.or_abort(401)?;
+        let organization: Organization = request.model("organization").await?;
+
+        user.authorize(OrganizationPolicy::create_project, &organization)
+            .await?;
+
+        Ok(true)
+    }
+
+    /// The plan must have room for another active project.
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        let organization: Organization = request.model("organization").await?;
+
+        Ok(rules.field("plan", [Rule::custom(RoomForProject { organization })]))
+    }
 }
 
 #[derive(Serialize)]

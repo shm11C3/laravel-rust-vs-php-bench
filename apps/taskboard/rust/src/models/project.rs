@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::auth::{Access, policy};
 use laravel::db::Builder;
 use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
@@ -5,7 +7,9 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Column, Label, Membership, Organization, ProjectMember, Role, Task, User};
+use crate::models::{
+    Column, Label, Membership, Milestone, Organization, ProjectMember, Role, Task, TaskTemplate, User,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -41,6 +45,10 @@ pub struct Project {
     pub open_tasks: HasMany<Task>,
     #[has_many]
     pub labels: HasMany<Label>,
+    #[has_many]
+    pub milestones: HasMany<Milestone>,
+    #[has_many]
+    pub task_templates: HasMany<TaskTemplate>,
     #[has_many]
     pub project_members: HasMany<ProjectMember>,
     #[belongs_to_many(table = "project_members")]
@@ -116,6 +124,16 @@ impl Project {
             .select_column(Membership::user_id);
 
         self.viewers().filter(User::id.is_not_in(guests))
+    }
+
+    /// The IDs of the people who can be given the project's tasks, by lowercase email.
+    pub async fn assignee_ids_by_email(&self) -> laravel::Result<HashMap<String, i64>> {
+        let assignees = self.assignees().get().await?;
+
+        Ok(assignees
+            .into_iter()
+            .map(|user| (user.email.to_lowercase(), user.id))
+            .collect())
     }
 
     pub async fn can_be_assigned(&self, user_id: i64) -> laravel::Result<bool> {

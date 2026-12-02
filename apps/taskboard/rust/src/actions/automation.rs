@@ -39,7 +39,7 @@ pub async fn run(trigger: Trigger, task_id: i64, actor_id: i64) -> laravel::Resu
 
     context::add_hidden(DEPTH, depth + 1);
 
-    let result = apply(rules, task_id, actor).await;
+    let result = Box::pin(apply(rules, task_id, actor)).await;
 
     if depth == 0 {
         context::forget_hidden(DEPTH);
@@ -69,7 +69,8 @@ async fn apply(rules: Vec<AutomationRule>, task_id: i64, actor: User) -> laravel
 }
 
 /// Carries out one action on the task as it is now. Actions whose target has gone, such as a
-/// deleted label or column, or an assignee who can no longer work on the project, do nothing.
+/// deleted label or column, or an assignee who can no longer work on the project, do nothing, and
+/// so do moves that would complete a task its blockers still hold back.
 async fn perform(action: &RuleAction, task_id: i64, actor: &User) -> laravel::Result<()> {
     let Some(mut task) = Task::find(task_id).await? else {
         return Ok(());
@@ -118,6 +119,7 @@ async fn perform(action: &RuleAction, task_id: i64, actor: &User) -> laravel::Re
 
             if let Some(column) = column
                 && column.id != task.column_id
+                && !task.is_held_back_from(&column).await?
             {
                 actions::tasks::move_to(task, &column, None, actor).await?;
             }

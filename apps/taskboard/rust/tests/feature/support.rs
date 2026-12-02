@@ -1,4 +1,5 @@
-use app::models::{Column, Membership, Organization, Project, Role, Task, User};
+use app::models::{Ability, ApiToken, Column, Membership, Organization, Project, Role, Task, User};
+use app::support::tokens;
 use laravel::model::{create, update};
 use laravel::testing::TestRequest;
 use serde_json::Value;
@@ -14,6 +15,26 @@ impl InertiaVisit for TestRequest {
             .header("accept", "text/html, application/xhtml+xml")
             .header("x-inertia", "true")
     }
+}
+
+/// Sends a request the way API clients do, with a bearer token.
+pub trait BearerToken {
+    fn bearer(self, token: &str) -> Self;
+}
+
+impl BearerToken for TestRequest {
+    fn bearer(self, token: &str) -> Self {
+        self.header("authorization", format!("Bearer {token}"))
+    }
+}
+
+/// A personal access token for `user` with `abilities`, returned as its plain text.
+pub async fn token_for(user: &User, abilities: &[Ability]) -> laravel::Result<String> {
+    let plain_text = tokens::generate();
+
+    create!(ApiToken::factory().plain_text(&plain_text).abilities(abilities) { user }).await?;
+
+    Ok(plain_text)
 }
 
 pub async fn member_of(organization: &Organization, role: Role) -> laravel::Result<User> {

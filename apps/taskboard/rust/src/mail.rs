@@ -4,8 +4,9 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::http::handlers::{invitations, tasks};
+use crate::http::handlers::{invitations, projects, tasks};
 use crate::models::{Comment, Invitation, Organization, Project, Role, Task, User};
+use crate::support::import::RowError;
 use crate::support::{calendar, time_report};
 
 #[derive(Mailable)]
@@ -151,5 +152,46 @@ impl ExportReadyMail {
                 .content_type("text/csv"),
             filename,
         }
+    }
+}
+
+#[derive(Mailable)]
+#[mail(subject = "Your {project_key} task import finished", view = "mail.import-finished")]
+pub struct ImportFinishedMail {
+    pub project_key: String,
+    pub project_name: String,
+    pub created: usize,
+    pub problems: Vec<RowError>,
+    pub tasks_url: String,
+}
+
+impl ImportFinishedMail {
+    /// How many tasks the import created, and the problems with the rows it skipped, by line.
+    pub fn new(project: &Project, created: usize, problems: Vec<RowError>) -> laravel::Result<Self> {
+        Ok(Self {
+            project_key: project.key.clone(),
+            project_name: project.name.clone(),
+            created,
+            problems,
+            tasks_url: route!(projects::tasks::index, project)?,
+        })
+    }
+}
+
+#[derive(Mailable)]
+#[mail(subject = "Your {project_key} task import failed", view = "mail.import-failed")]
+pub struct ImportFailedMail {
+    pub project_key: String,
+    pub project_name: String,
+    pub tasks_url: String,
+}
+
+impl ImportFailedMail {
+    pub fn new(project: &Project) -> laravel::Result<Self> {
+        Ok(Self {
+            project_key: project.key.clone(),
+            project_name: project.name.clone(),
+            tasks_url: route!(projects::tasks::index, project)?,
+        })
     }
 }

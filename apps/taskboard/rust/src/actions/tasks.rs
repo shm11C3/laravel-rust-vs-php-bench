@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use laravel::storage;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use laravel::validation::invalid;
 
 use crate::events::{TaskAssigned, TaskCompleted, TaskCreated, TaskMoved, TaskReopened, TaskUpdated};
 use crate::models::{Attachment, Column, Label, Priority, Project, Recurrence, Task, User, Watcher};
@@ -24,6 +25,50 @@ pub struct Draft {
     pub recurrence: Recurrence,
     pub label_ids: Vec<i64>,
     pub parent_id: Option<i64>,
+    pub milestone_id: Option<i64>,
+}
+
+/// Adds a task the way the task form does: into `column_id`, or the project's first column, within
+/// the column's WIP limit, with an assignee and labels that belong to the project. The form's
+/// rules have already checked its milestone.
+pub async fn add(project: &Project, column_id: Option<i64>, reporter: &User, draft: Draft) -> laravel::Result<Task> {
+    let columns = project.columns();
+    let column = match column_id {
+        Some(id) => columns.filter(Column::id.eq(id)).first().await?,
+        None => columns.order_by(Column::position).order_by(Column::id).first().await?,
+    };
+
+    let Some(column) = column else {
+        invalid!(column_id => "Choose one of the project's columns.");
+    };
+
+    if !column.is_done && !column.has_room().await? {
+        invalid!(column_id => "This column has reached its WIP limit.");
+    }
+
+    ensure_assignable(project, draft.assignee_id).await?;
+    ensure_labels_belong(project, &draft.label_ids).await?;
+
+    create(project, &column, reporter, draft).await
+}
+
+/// Refuses an assignee who isn't a non-guest member able to see the project.
+pub async fn ensure_assignable(project: &Project, assignee_id: Option<i64>) -> laravel::Result<()> {
+    if let Some(assignee_id) = assignee_id
+        && !project.can_be_assigned(assignee_id).await?
+    {
+        invalid!(assignee_id => "The assignee must be a member who can see this project.");
+    }
+
+    Ok(())
+}
+
+pub async fn ensure_labels_belong(project: &Project, label_ids: &[i64]) -> laravel::Result<()> {
+    if !Label::all_belong_to(project.id, label_ids).await? {
+        invalid!(label_ids => "Choose labels from this project.");
+    }
+
+    Ok(())
 }
 
 /// Numbers a new task, puts it at the end of `column`, and makes its reporter a watcher. A task
@@ -44,6 +89,7 @@ pub async fn create(project: &Project, column: &Column, reporter: &User, draft: 
             assignee_id: draft.assignee_id,
             reporter,
             parent_id: draft.parent_id,
+            milestone_id: draft.milestone_id,
             due_on: draft.due_on,
             estimate_minutes: draft.estimate_minutes,
             position,
@@ -95,6 +141,7 @@ pub async fn updated(before: &Task, after: &Task, editor: &User) -> laravel::Res
     changes.record("due_on", &before.due_on, &after.due_on)?;
     changes.record("estimate_minutes", &before.estimate_minutes, &after.estimate_minutes)?;
     changes.record("recurrence", &before.recurrence, &after.recurrence)?;
+    changes.record("milestone_id", &before.milestone_id, &after.milestone_id)?;
 
     announce_changes(after, editor, changes).await
 }
@@ -320,7 +367,7 @@ async fn create_next(task: &Task, actor: &User) -> laravel::Result<Task> {
         estimate_minutes: task.estimate_minutes,
         recurrence: task.recurrence,
         label_ids: task.labels().pluck(Label::id).await?,
-        parent_id: None,
+        ..Draft::default()
     };
 
     create(&project, &column, actor, draft).await

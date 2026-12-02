@@ -3,8 +3,23 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{Activity, ActivityKind, LabelRef, Priority, Project, Recurrence, Task, UserNotification, UserRef};
-use crate::models::{NotificationData, NotificationKind};
+use crate::models::{
+    Activity, ActivityKind, LabelRef, Milestone, NotificationData, NotificationKind, Priority, Project, Recurrence,
+    Task, TaskDependency, UserNotification, UserRef,
+};
+use crate::support::milestones::Progress;
+
+/// The `{data: ...}` envelope the JSON API wraps single records in.
+#[derive(Clone, Debug, Serialize)]
+pub struct Data<T> {
+    pub data: T,
+}
+
+impl<T> Data<T> {
+    pub fn new(data: T) -> Self {
+        Self { data }
+    }
+}
 
 /// The compact task shape that boards, lists, and the dashboard share.
 #[derive(Clone, Debug, Serialize)]
@@ -20,6 +35,7 @@ pub struct TaskSummary {
     pub position: i32,
     pub completed_at: Option<Timestamp>,
     pub parent_id: Option<i64>,
+    pub milestone_id: Option<i64>,
     pub labels: Vec<LabelRef>,
     pub subtasks_count: u64,
     pub comments_count: u64,
@@ -51,6 +67,7 @@ impl TaskSummary {
             position: task.position,
             completed_at: task.completed_at,
             parent_id: task.parent_id,
+            milestone_id: task.milestone_id,
             labels: task.labels.iter().map(LabelRef::from).collect(),
             subtasks_count: task.subtasks.count(),
             comments_count: task.comments.count(),
@@ -72,6 +89,89 @@ impl TaskRef {
             id: task.id,
             key: task.key(project),
             title: task.title.clone(),
+        }
+    }
+}
+
+/// A task on the other side of a dependency, with enough to tell whether it still blocks.
+#[derive(Clone, Debug, Serialize)]
+pub struct DependencyTask {
+    #[serde(flatten)]
+    pub task: TaskRef,
+    pub completed_at: Option<Timestamp>,
+}
+
+/// One edge of the dependency graph as the task page shows it. `id` is the dependency's, so the
+/// page can remove it; `task` is the task at its other end.
+#[derive(Clone, Debug, Serialize)]
+pub struct DependencyEntry {
+    pub id: i64,
+    pub task: DependencyTask,
+}
+
+impl DependencyEntry {
+    /// The task's blockers, or the tasks it blocks, by dependency ID.
+    pub async fn load(task: &Task, project: &Project, blocking: bool) -> laravel::Result<Vec<Self>> {
+        let dependencies = if blocking {
+            task.dependents().with(TaskDependency::task)
+        } else {
+            task.dependencies().with(TaskDependency::blocker)
+        };
+
+        let dependencies = dependencies.order_by(TaskDependency::id).get().await?;
+
+        Ok(dependencies
+            .iter()
+            .map(|dependency| {
+                let other = if blocking {
+                    &*dependency.task
+                } else {
+                    &*dependency.blocker
+                };
+
+                Self {
+                    id: dependency.id,
+                    task: DependencyTask {
+                        task: TaskRef::new(other, project),
+                        completed_at: other.completed_at,
+                    },
+                }
+            })
+            .collect())
+    }
+}
+
+/// A milestone with every column and its progress.
+#[derive(Clone, Debug, Serialize)]
+pub struct MilestoneEntry {
+    pub id: i64,
+    pub project_id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub starts_on: Option<Date>,
+    pub due_on: Option<Date>,
+    pub closed_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub progress: Progress,
+}
+
+impl MilestoneEntry {
+    /// Builds an entry from a milestone loaded with its task counts.
+    pub fn new(milestone: Milestone) -> Self {
+        let progress = Progress::of(milestone.tasks.count(), milestone.done_tasks.count());
+
+        Self {
+            id: milestone.id,
+            project_id: milestone.project_id,
+            name: milestone.name,
+            description: milestone.description,
+            starts_on: milestone.starts_on,
+            due_on: milestone.due_on,
+            closed_at: milestone.closed_at,
+            created_at: milestone.created_at,
+            updated_at: milestone.updated_at,
+            progress,
         }
     }
 }

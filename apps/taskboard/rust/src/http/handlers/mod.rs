@@ -1,7 +1,10 @@
+pub mod api;
+pub mod api_tokens;
 pub mod column_positions;
 pub mod dashboard;
 pub mod invitation_acceptances;
 pub mod invitations;
+pub mod milestone_closures;
 pub mod notification_reads;
 pub mod notifications;
 pub mod organizations;
@@ -15,3 +18,4 @@ pub mod task_labels;
 pub mod task_moves;
 pub mod task_watchers;
 pub mod tasks;
+pub mod template_tasks;

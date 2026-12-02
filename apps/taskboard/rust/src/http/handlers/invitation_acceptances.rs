@@ -3,7 +3,7 @@ use laravel::validation::invalid;
 
 use crate::actions;
 use crate::http::handlers::organizations;
-use crate::models::{Invitation, Membership, User};
+use crate::models::{Invitation, Membership, Organization, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -44,6 +44,13 @@ async fn refusal(invitation: &Invitation, user: &User) -> laravel::Result<Option
 
     if Membership::role_in(invitation.organization_id, user).await?.is_some() {
         return Ok(Some("You're already a member of this organization."));
+    }
+
+    // The invitation already holds a seat, so accepting it doesn't take another one...
+    let organization = Organization::find_or_fail(invitation.organization_id).await?;
+
+    if !organization.has_room_for_member(Some(&invitation.email)).await? {
+        return Ok(Some("This organization has no free seats on its plan."));
     }
 
     Ok(None)
