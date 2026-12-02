@@ -55,10 +55,11 @@ def wire_complex_modules(out, nouns):
         f.write(lib)
 
 
-# The skeleton runs clippy::pedantic with -D warnings in CI; these three don't fit generated handlers...
+# The skeleton runs clippy::pedantic with -D warnings in CI; these don't fit generated handlers or the generated route list...
 LINT_ALLOWS = """missing_errors_doc = "allow"
 must_use_candidate = "allow"
 unused_async = "allow"
+too_many_lines = "allow"
 """
 
 
