@@ -17,6 +17,11 @@ on:
         description: Add domain logic, policies, events, mail, jobs, API clients and 20 unit tests per resource
         type: boolean
         default: true
+      language:
+        description: Which framework's jobs to run
+        type: choice
+        options: [both, rust, php]
+        default: both
 
 env:
   CARGO_TERM_COLOR: never
@@ -26,6 +31,7 @@ env:
 jobs:
   rust:
     name: rust-${{ matrix.task }}
+    if: inputs.language != 'php'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -81,6 +87,7 @@ jobs:
 
   php:
     name: php-${{ matrix.task }}
+    if: inputs.language != 'rust'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
