@@ -13,3 +13,16 @@ full with Organization.members,Project.members: 2.36s
 full with Label.tasks,Project.members: 7.62s
 full with Label.tasks,Task.labels,Project.members: 24.92s
 full (belongs_to 49 + has_many 33 + belongs_to_many 4): 43.05s 42.71s
+
+# experiments/relation-graph/leaf.py — start from no_belongs_to_many (has_many still ties the 28 models into one
+# cycle), add N plain models Leaf0.. and belongs_to_many fields to them from Task, Project, Organization, Comment.
+# outside: leaves have no relations. back: each leaf belongs_to Project, so it can reach the cycle again.
+baseline (no belongs_to_many): 2.24s 1.95s
+outside n=1: 1.99s 1.99s
+outside n=2: 2.08s 2.02s
+outside n=4: 2.44s 2.33s
+outside n=8: 2.58s 2.41s
+back n=1: 2.78s 2.78s
+back n=2: 4.03s 4.02s
+back n=4: 33.33s 34.11s
+back n=8: 188.12s 183.26s

@@ -362,7 +362,17 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </figcaption>
       <div class="chart" id="c-relations"></div>
     </figure>
-    <p>モデルの数や関連の数そのものではなく、逆向きの <code>has_many</code> で型が循環しているところに多対多が加わると、その数に対して急に増えます。マクロが生成する関数の多くは型引数を持つので、判定の結果が使い回されず、関数ごとに関連グラフ全体をたどり直していると考えられます。生成した100リソースの複雑版が速かったのは、各モデルが <code>User</code> にしか関連を持たず、循環も多対多もなかったためです。</p>
+    <p>モデルの数や関連の数そのものではなく、逆向きの <code>has_many</code> で型が循環しているところに多対多が加わると、その数に対して急に増えます。マクロが生成する関数の多くは型引数を持つので、判定の結果が使い回されず、関数ごとに関連グラフ全体をたどり直していると考えられます（ここは推測です）。生成した100リソースの複雑版が速かったのは、各モデルが <code>User</code> にしか関連を持たず、循環も多対多もなかったためです。</p>
+    <p>多対多の行き先を変えて確かめました。元の多対多を外し、<code>has_many</code> の大きな循環だけを残した状態（1.9秒）から始めます。そこに、関連を持たない末端のモデルへの多対多を足していきました。比較として、末端のモデルに <code>belongs_to Project</code> を足し、末端から循環へ戻れるようにした場合も測りました。</p>
+    <figure>
+      <figcaption>
+        <span class="title">多対多の数と cargo check（秒）</span>
+        <span class="sub">行き先が循環の外にある場合と、行き先から循環へ戻れる場合。</span>
+      </figcaption>
+      <div class="legend"><span><i style="background:var(--rust-single)"></i>行き先が循環の外</span><span><i style="background:var(--rust)"></i>行き先から循環へ戻れる</span></div>
+      <div class="chart" id="c-leaf"></div>
+    </figure>
+    <p>行き先が循環の外なら、多対多を8つ足しても2.5秒のままです。行き先から循環へ戻れると、数に対して指数的に増え、8つで186秒になりました。原因は、多対多そのものでも循環そのものでもなく、多対多の行き先がモデル全体をつなぐ循環に戻れることでした。Taskboard の多対多は、どれもこの形です。</p>
     <p><strong>これはアプリの書き方ではなく、フレームワーク側の課題です。</strong> 再現に使ったクレートにはアプリのコードが1行もなく、28モデルと関連の宣言だけで43秒かかりました。タスクとラベルの多対多、プロジェクトとメンバーといった、ごく普通のスキーマをドキュメントどおりに宣言しただけです。時間を使っているのも、<code>#[model]</code> マクロが生成したコードでした。</p>
     <h3>回避策: 多対多を宣言せず、中間テーブルを直接クエリする</h3>
     <p>問題の大きさを確かめるため、1クレート版から4つの <code>belongs_to_many</code> の宣言を外した版を作りました。テーブルとマイグレーションは変えていません。使われていなかった2つは宣言を消し、タスクとラベルの多対多は、同じ中間テーブル <code>task_labels</code> を手書きのクエリで読み書きするようにしました。<code>has_many</code> と <code>belongs_to</code> は残し、同じテストと lint が通ります。本体は109行増えました。</p>
@@ -389,7 +399,7 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </tbody>
     </table></div>
     <p>フレッシュビルドは139秒から18.5秒になり、約7.5分の1です。生成した複雑版（約3.5万行で46秒）と比べても、行数に見合った速さになりました。1行編集後の build は約半分、clippy は約3分の1です。CI のキャッシュなしの回で残る時間の大半は、依存クレート（約400個）の release ビルドです。フレームワークが4つの多対多の宣言から生成するコードが、フレッシュビルドの約87%を占めていたことになります。</p>
-    <p class="src">実験: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/experiments/relation-graph"><code>experiments/relation-graph/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust-trimmed"><code>apps/taskboard/rust-trimmed/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-core-self-profile.txt"><code>results/taskboard-core-self-profile.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/relation-graph.txt"><code>results/relation-graph.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-trimmed.log"><code>results/taskboard-trimmed.log</code></a></p>
+    <p class="src">実験: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/experiments/relation-graph"><code>experiments/relation-graph/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust-trimmed"><code>apps/taskboard/rust-trimmed/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-core-self-profile.txt"><code>results/taskboard-core-self-profile.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/relation-graph.txt"><code>results/relation-graph.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/experiments/relation-graph/leaf.py"><code>leaf.py</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-trimmed.log"><code>results/taskboard-trimmed.log</code></a></p>
     <p class="src">アプリと計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust"><code>apps/taskboard/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/php"><code>apps/taskboard/php/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust-split"><code>apps/taskboard/rust-split/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/SPEC.md"><code>apps/taskboard/SPEC.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/CONTRACT.md"><code>apps/taskboard/CONTRACT.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_taskboard.py"><code>bench_taskboard.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard.json"><code>results/taskboard.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-time-passes.txt"><code>results/taskboard-time-passes.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-split.log"><code>results/taskboard-split.log</code></a></p>
   </section>
 
@@ -748,6 +758,14 @@ barChart('c-relations', {
       { name: '循環 + 多対多 3', tip: 'has_many の循環 + belongs_to_many 3個', color: '--rust', value: 24.9 },
       { name: '実物どおり（多対多 4）', tip: 'has_many の循環 + belongs_to_many 4個', color: '--rust', value: 42.9 },
     ] },
+  ],
+});
+lineChart('c-leaf', {
+  label: '多対多の数と cargo check の時間', xs: [0, 1, 2, 4, 8], xMax: 8, xLabel: '多対多の数', unitLabel: (x) => `多対多 ${x} 個`,
+  yMax: 200, yStep: 50, unit: 's', fmt: sec,
+  series: [
+    { name: '循環の外', color: '--rust-single', values: [2.0, 2.0, 2.0, 2.4, 2.5], dy: 6 },
+    { name: '循環へ戻れる', color: '--rust', values: [2.0, 2.8, 4.0, 33.7, 185.7] },
   ],
 });
 barChart('c-trimmed', {
