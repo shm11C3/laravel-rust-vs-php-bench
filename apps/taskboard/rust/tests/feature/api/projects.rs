@@ -168,7 +168,7 @@ async fn tasks_can_be_created_through_the_api(app: Application) -> laravel::Resu
         .await?
         .or_abort(404)?;
 
-    assert_eq!(task.reporter_id, member.id);
+    assert_eq!(task.reporter_id, Some(member.id));
     response.assert_json_path("data.id", task.id);
 
     Ok(())

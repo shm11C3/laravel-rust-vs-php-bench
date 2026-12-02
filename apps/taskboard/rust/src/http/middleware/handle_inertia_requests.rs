@@ -2,17 +2,10 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::http::resources::UserProfile;
 use crate::models::{User, UserNotification};
 
 pub struct HandleInertiaRequests;
-
-#[derive(Serialize)]
-struct AuthUser {
-    id: i64,
-    name: String,
-    email: String,
-    timezone: String,
-}
 
 #[derive(Serialize)]
 struct Flash {
@@ -36,12 +29,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             token: session.as_ref().and_then(|session| session.get::<String>("token")),
         };
 
-        let user = user.map(|user| AuthUser {
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            timezone: user.timezone,
-        });
+        let user = user.as_ref().map(UserProfile::from);
 
         Ok(props! {
             auth => serde_json::json!({ "user": user }),

@@ -6,7 +6,8 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    Attachment, ChecklistItem, Column, Comment, Label, Milestone, Project, TaskDependency, TimeEntry, User, Watcher,
+    Attachment, ChecklistItem, Column, Comment, CustomFieldValue, Label, Milestone, Project, TaskDependency, TimeEntry,
+    User, Watcher,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -62,7 +63,7 @@ pub struct Task {
     #[default]
     pub priority: Priority,
     pub assignee_id: Option<i64>,
-    pub reporter_id: i64,
+    pub reporter_id: Option<i64>,
     pub parent_id: Option<i64>,
     pub milestone_id: Option<i64>,
     pub due_on: Option<Date>,
@@ -81,7 +82,7 @@ pub struct Task {
     #[belongs_to(foreign_key = "assignee_id")]
     pub assignee: BelongsTo<Option<User>>,
     #[belongs_to(foreign_key = "reporter_id")]
-    pub reporter: BelongsTo<User>,
+    pub reporter: BelongsTo<Option<User>>,
     #[belongs_to(foreign_key = "parent_id")]
     pub parent: BelongsTo<Option<Task>>,
     #[has_many(foreign_key = "parent_id")]
@@ -106,6 +107,8 @@ pub struct Task {
     pub time_entries: HasMany<TimeEntry>,
     #[has_many]
     pub watchers: HasMany<Watcher>,
+    #[has_many]
+    pub custom_field_values: HasMany<CustomFieldValue>,
 }
 
 impl Task {

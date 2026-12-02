@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -9,7 +9,9 @@ use laravel::time::civil::Date;
 use laravel::validation::invalid;
 
 use crate::events::{TaskAssigned, TaskCompleted, TaskCreated, TaskMoved, TaskReopened, TaskUpdated};
-use crate::models::{Attachment, Column, Label, Priority, Project, Recurrence, Task, User, Watcher};
+use crate::models::{
+    Attachment, Column, CustomField, CustomFieldValue, Label, Priority, Project, Recurrence, Task, User, Watcher,
+};
 use crate::support::changes::Changes;
 use crate::support::{positions, recurrence};
 
@@ -144,6 +146,61 @@ pub async fn updated(before: &Task, after: &Task, editor: &User) -> laravel::Res
     changes.record("milestone_id", &before.milestone_id, &after.milestone_id)?;
 
     announce_changes(after, editor, changes).await
+}
+
+/// Sets or, with `None`, clears the task's values for some of `fields`, the project's fields in
+/// order. The values that change are announced by field name, under `custom_fields`.
+pub async fn set_custom_fields(
+    task: &Task,
+    fields: &[CustomField],
+    values: &BTreeMap<i64, Option<String>>,
+    editor: &User,
+) -> laravel::Result<()> {
+    let current: HashMap<i64, String> = task
+        .custom_field_values()
+        .get()
+        .await?
+        .into_iter()
+        .map(|value| (value.custom_field_id, value.value))
+        .collect();
+    let mut by_name = Changes::default();
+
+    db::transaction(async |_| {
+        for field in fields {
+            let Some(after) = values.get(&field.id) else {
+                continue;
+            };
+            let before = current.get(&field.id);
+
+            if before == after.as_ref() {
+                continue;
+            }
+
+            let existing = CustomFieldValue::task_id.eq(task.id) & CustomFieldValue::custom_field_id.eq(field.id);
+
+            match after {
+                Some(value) => {
+                    CustomFieldValue::update_or_create(existing, create!(CustomFieldValue { value, .. })).await?;
+                }
+                None => {
+                    CustomFieldValue::query().filter(existing).delete().await?;
+                }
+            }
+
+            by_name.record(&field.name, &before.cloned(), after)?;
+        }
+
+        Ok(())
+    })
+    .await?;
+
+    let mut changes = Changes::default();
+
+    if !by_name.is_empty() {
+        changes.note("custom_fields", &by_name)?;
+    }
+
+    announce_changes(task, editor, changes).await
 }
 
 /// Replaces the task's labels with `label_ids`, announcing the change when the set differs.

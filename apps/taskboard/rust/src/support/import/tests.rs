@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use laravel::time::civil::date;
 
-use super::{Import, ImportedRow, RowError, decode, delimiter, parse, records};
+use super::{Import, ImportedRow, RowError, parse, records};
 use crate::models::Priority;
 
 fn assignees() -> HashMap<String, i64> {
@@ -224,60 +224,4 @@ fn rows_that_are_short_of_fields_read_as_blank() {
 
     assert_eq!(import.rows[0].priority, Priority::None);
     assert_eq!(import.rows[0].labels, Vec::<String>::new());
-}
-
-#[test]
-fn utf8_files_decode_with_or_without_a_byte_order_mark() {
-    assert_eq!(decode("title\nÉté".as_bytes()), "title\nÉté");
-    assert_eq!(decode(b"\xEF\xBB\xBFtitle"), "title");
-}
-
-#[test]
-fn utf16_files_with_a_byte_order_mark_decode() {
-    let little_endian: Vec<u8> = [0xFF, 0xFE]
-        .into_iter()
-        .chain("title\n件名".encode_utf16().flat_map(u16::to_le_bytes))
-        .collect();
-    let big_endian: Vec<u8> = [0xFE, 0xFF]
-        .into_iter()
-        .chain("title".encode_utf16().flat_map(u16::to_be_bytes))
-        .collect();
-
-    assert_eq!(decode(&little_endian), "title\n件名");
-    assert_eq!(decode(&big_endian), "title");
-}
-
-#[test]
-fn files_that_are_not_utf8_are_read_as_shift_jis() {
-    // "件名" in Shift_JIS...
-    assert_eq!(decode(b"title\n\x8C\x8F\x96\xBC"), "title\n件名");
-}
-
-#[test]
-fn the_header_chooses_the_delimiter() {
-    assert_eq!(delimiter("title,labels\n"), ',');
-    assert_eq!(delimiter("title\tpriority\tlabels\n"), '\t');
-    assert_eq!(delimiter("title;priority\n"), ';');
-    assert_eq!(delimiter("title\n"), ',');
-    assert_eq!(delimiter(""), ',');
-}
-
-#[test]
-fn delimiters_in_quoted_header_fields_do_not_count() {
-    assert_eq!(delimiter("\"a;b;c\",title\n"), ',');
-}
-
-#[test]
-fn tab_delimited_text_imports_like_csv() {
-    let import = parse("title\tlabels\nShip it\tui;api\n", &assignees());
-
-    assert_eq!(import.rows[0].title, "Ship it");
-    assert_eq!(import.rows[0].labels, vec!["ui".to_owned(), "api".to_owned()]);
-}
-
-#[test]
-fn semicolon_separated_files_import_with_quoted_label_lists() {
-    let import = parse("title;labels\nShip it;\"ui;api\"\n", &assignees());
-
-    assert_eq!(import.rows[0].labels, vec!["ui".to_owned(), "api".to_owned()]);
 }

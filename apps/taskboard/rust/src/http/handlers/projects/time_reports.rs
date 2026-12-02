@@ -64,19 +64,7 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     user.authorize(ProjectPolicy::view_reports, &project).await?;
 
-    let to = period.to.unwrap_or_else(|| user.today());
-    let from = match period.from {
-        Some(from) => from,
-        None => to.checked_sub((DEFAULT_DAYS - 1).days())?,
-    };
-
-    if to < from {
-        invalid!(to => "The end date must not be before the start date.");
-    }
-
-    if from.until(to)?.get_days() + 1 > MAX_DAYS {
-        invalid!(to => format!("The period cannot be longer than {MAX_DAYS} days."));
-    }
+    let (from, to) = period_between(period.from, period.to, user.today(), DEFAULT_DAYS)?;
 
     let entries = TimeEntry::query()
         .filter(TimeEntry::task_id.is_in(project.tasks().select_column(Task::id)))
@@ -133,4 +121,29 @@ pub async fn show(
         "TimeReports/Show",
         props! { project, from, to, total, by_user, by_label, by_week },
     ))
+}
+
+/// A report's period: `to` defaults to `today`, and `from` to `default_days` days ending on `to`.
+/// Both ends count, and the period may span at most 366 days.
+pub fn period_between(
+    from: Option<Date>,
+    to: Option<Date>,
+    today: Date,
+    default_days: i64,
+) -> laravel::Result<(Date, Date)> {
+    let to = to.unwrap_or(today);
+    let from = match from {
+        Some(from) => from,
+        None => to.checked_sub((default_days - 1).days())?,
+    };
+
+    if to < from {
+        invalid!(to => "The end date must not be before the start date.");
+    }
+
+    if from.until(to)?.get_days() + 1 > MAX_DAYS {
+        invalid!(to => format!("The period cannot be longer than {MAX_DAYS} days."));
+    }
+
+    Ok((from, to))
 }

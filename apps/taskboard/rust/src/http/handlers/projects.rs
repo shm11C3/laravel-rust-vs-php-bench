@@ -1,5 +1,6 @@
 pub mod activities;
 pub mod columns;
+pub mod custom_fields;
 pub mod exports;
 pub mod imports;
 pub mod labels;
@@ -10,6 +11,7 @@ pub mod tasks;
 pub mod templates;
 pub mod time_reports;
 
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
@@ -19,7 +21,7 @@ use serde::Serialize;
 use crate::http::handlers::organizations;
 use crate::http::resources::TaskSummary;
 use crate::models::{
-    Column, LabelRef, Membership, Organization, Project, ProjectPolicy, Task, User, UserRef, Visibility,
+    AuditLog, Column, LabelRef, Membership, Organization, Project, ProjectPolicy, Task, User, UserRef, Visibility,
 };
 
 #[laravel::input(fills = Project)]
@@ -137,12 +139,21 @@ pub async fn update(mut project: Project, Valid(input): Valid<ProjectChanges>) -
     Ok(redirect!(show, &project).with("success", "Project updated."))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, project: Project) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    request: Request,
+) -> laravel::Result<Redirect> {
     user.authorize(ProjectPolicy::delete, &project).await?;
 
     let organization_id = project.organization_id;
 
-    project.delete().await?;
+    Box::pin(db::transaction(async |_| {
+        AuditLog::record(&request, &project, "deleted", project.audit_summary()).await?;
+
+        project.delete().await
+    }))
+    .await?;
 
     Ok(redirect!(organizations::projects::index, organization_id).with("success", "Project deleted."))
 }

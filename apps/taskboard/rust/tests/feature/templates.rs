@@ -299,7 +299,7 @@ async fn templates_create_tasks_with_their_labels_and_checklist(app: Application
     assert_eq!(task.priority, Priority::Urgent);
     assert_eq!(task.estimate_minutes, Some(45));
     assert_eq!(task.column_id, columns[0].id);
-    assert_eq!(task.reporter_id, member.id);
+    assert_eq!(task.reporter_id, Some(member.id));
     assert_eq!(
         task.labels.iter().map(|label| label.id).collect::<Vec<_>>(),
         vec![kept.id]

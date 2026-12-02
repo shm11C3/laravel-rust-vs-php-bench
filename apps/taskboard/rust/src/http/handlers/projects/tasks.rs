@@ -13,8 +13,8 @@ use crate::actions::tasks::Draft;
 use crate::http::handlers::tasks;
 use crate::http::resources::TaskSummary;
 use crate::models::{
-    Column, Label, LabelRef, Milestone, MilestoneRef, Priority, Project, ProjectPolicy, Recurrence, SavedFilter, Task,
-    TaskStatus, User, UserRef,
+    Column, CustomField, CustomFieldRef, CustomFieldValue, Label, LabelRef, Milestone, MilestoneRef, Priority, Project,
+    ProjectPolicy, Recurrence, SavedFilter, Task, TaskStatus, User, UserRef,
 };
 use crate::support::calendar;
 
@@ -40,6 +40,9 @@ pub struct TaskFilters {
     #[validate(max_length(200))]
     q: Option<String>,
     status: Option<TaskStatus>,
+    /// Exact custom field values by field ID, as in `cf[3]=Large`.
+    #[default]
+    cf: BTreeMap<String, Option<String>>,
 }
 
 #[laravel::input]
@@ -98,6 +101,24 @@ impl TaskFilters {
         self.q.as_deref().map(str::trim).filter(|q| !q.is_empty())
     }
 
+    /// The custom field filters with a numeric ID and a value, by ID.
+    fn custom_fields(&self) -> Vec<(i64, &str)> {
+        let mut filters: Vec<(i64, &str)> = self
+            .cf
+            .iter()
+            .filter(|(id, _)| id.bytes().all(|byte| byte.is_ascii_digit()))
+            .filter_map(|(id, value)| {
+                let value = value.as_deref().map(str::trim).filter(|value| !value.is_empty())?;
+
+                Some((id.parse().ok()?, value))
+            })
+            .collect();
+
+        filters.sort_by_key(|&(id, _)| id);
+
+        filters
+    }
+
     fn conditions(&self, user: &User, today: Date) -> Vec<Condition> {
         let mut conditions = vec![];
 
@@ -115,13 +136,18 @@ impl TaskFilters {
                 .map(|q| Task::title.contains(q) | Task::description.contains(q)),
         );
 
+        conditions.extend(self.custom_fields().into_iter().map(|(id, value)| {
+            Task::custom_field_values
+                .exists_where(CustomFieldValue::custom_field_id.eq(id) & CustomFieldValue::value.eq(value))
+        }));
         conditions.extend(self.status.unwrap_or_default().condition());
 
         conditions
     }
 
     /// The filters that took effect, as the flat map of strings that pages and saved filters use.
-    fn applied(&self) -> BTreeMap<&'static str, Value> {
+    /// Custom field filters are keyed `cf.{ID}`.
+    fn applied(&self) -> BTreeMap<String, Value> {
         let assignee = self.assignee.as_ref().filter(|_| self.assignee().is_some());
 
         [
@@ -133,8 +159,23 @@ impl TaskFilters {
             ("status", self.status.map(|status| json!(status))),
         ]
         .into_iter()
-        .filter_map(|(key, value)| Some((key, value?)))
+        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+        .chain(
+            self.custom_fields()
+                .into_iter()
+                .map(|(id, value)| (format!("cf.{id}"), json!(value))),
+        )
         .collect()
+    }
+
+    /// Whether a saved filter may store the key: one of the list's filters, or `cf.{ID}`.
+    pub fn is_key(key: &str) -> bool {
+        const KEYS: [&str; 6] = ["assignee", "label", "priority", "due", "q", "status"];
+
+        KEYS.contains(&key)
+            || key
+                .strip_prefix("cf.")
+                .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
     }
 }
 
@@ -195,10 +236,16 @@ pub async fn index(
     let filters = filters.applied();
     let members = UserRef::all_of(project.assignees()).await?;
     let labels = LabelRef::all_in(project.id).await?;
+    let custom_fields: Vec<CustomFieldRef> = CustomField::of_project(project.id)
+        .get()
+        .await?
+        .iter()
+        .map(CustomFieldRef::from)
+        .collect();
 
     Ok(inertia::render(
         "Tasks/Index",
-        props! { project, tasks, filters, members, labels, saved_filters },
+        props! { project, tasks, filters, members, labels, saved_filters, custom_fields },
     ))
 }
 

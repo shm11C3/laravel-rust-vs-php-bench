@@ -310,7 +310,7 @@ async fn members_can_create_tasks(app: Application) -> laravel::Result<()> {
     assert_eq!(task.key(&project), format!("{}-7", project.key));
     assert_eq!(task.column_id, columns[1].id);
     assert_eq!(task.position, 1);
-    assert_eq!(task.reporter_id, member.id);
+    assert_eq!(task.reporter_id, Some(member.id));
     assert_eq!(task.assignee_id, Some(assignee.id));
     assert_eq!(task.priority, Priority::High);
     assert_eq!(task.recurrence, Recurrence::Weekly);

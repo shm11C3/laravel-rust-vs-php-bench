@@ -3,9 +3,10 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::{
-    api_tokens, column_positions, dashboard, invitation_acceptances, invitations, milestone_closures,
-    notification_reads, notifications, organizations, project_archives, projects, registrations, sessions,
-    task_assignments, task_completions, task_labels, task_moves, task_watchers, tasks, template_tasks,
+    api_tokens, column_positions, dashboard, email_verifications, invitation_acceptances, invitations,
+    milestone_closures, notification_reads, notifications, organizations, password_reset_links, password_resets,
+    profile, project_archives, projects, registrations, sessions, task_assignments, task_completions, task_labels,
+    task_moves, task_watchers, tasks, template_tasks, verification_notifications,
 };
 
 pub fn routes(route: &mut Router) {
@@ -16,11 +17,22 @@ pub fn routes(route: &mut Router) {
         route.post("/login", sessions::store);
         route.get("/register", registrations::create);
         route.post("/register", registrations::store);
+        route.get("/forgot-password", password_reset_links::create);
+        route.post("/forgot-password", password_reset_links::store);
+        route.get("/reset-password/{token}", password_resets::create);
+        route.post("/reset-password", password_resets::store);
     });
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
         route.get("/dashboard", dashboard::show);
+
+        route.get("/profile", profile::edit);
+        route.put("/profile", profile::update);
+        route.delete("/profile", profile::destroy);
+        route.put("/profile/password", profile::password::update);
+        route.post("/email/verification-notification", verification_notifications::store);
+        route.get("/email/verify/{id}/{hash}", email_verifications::show);
 
         resource!(organizations);
         resource!(organizations::memberships::{index, update, destroy}).shallow();
@@ -29,6 +41,18 @@ pub fn routes(route: &mut Router) {
         resource!(organizations::automation_rules::{index, store, update, destroy}).shallow();
         resource!(organizations::webhooks::{index, store, update, destroy}).shallow();
         route.get("/organizations/{organization}/search", organizations::search::index);
+        route.get(
+            "/organizations/{organization}/audit-logs",
+            organizations::audit_logs::index,
+        );
+        route.get(
+            "/organizations/{organization}/reports/workload",
+            organizations::workload_reports::show,
+        );
+        route.get(
+            "/organizations/{organization}/reports/cycle-time",
+            organizations::cycle_time_reports::show,
+        );
 
         route.get("/invitations/{invitation:token}", invitations::show);
         route.post("/invitation-acceptances", invitation_acceptances::store);
@@ -55,6 +79,8 @@ pub fn routes(route: &mut Router) {
         route.post("/milestones/{milestone}/closure", milestone_closures::store);
         route.delete("/milestones/{milestone}/closure", milestone_closures::destroy);
 
+        resource!(projects::custom_fields::{index, store, update, destroy}).shallow();
+
         resource!(projects::templates::{index, store});
         route.put("/templates/{task_template}", projects::templates::update);
         route.delete("/templates/{task_template}", projects::templates::destroy);
@@ -76,6 +102,7 @@ pub fn routes(route: &mut Router) {
         resource!(tasks::time_entries::{index, store, destroy}).shallow();
         route.post("/tasks/{task}/dependencies", tasks::dependencies::store);
         route.delete("/task-dependencies/{task_dependency}", tasks::dependencies::destroy);
+        route.put("/tasks/{task}/custom-fields", tasks::custom_fields::update);
 
         route.get("/notifications", notifications::index);
         route.post("/notification-reads", notification_reads::store);

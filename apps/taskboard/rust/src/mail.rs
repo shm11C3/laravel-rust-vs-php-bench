@@ -178,20 +178,43 @@ impl ImportFinishedMail {
     }
 }
 
+/// How long the framework's password reset and email verification links work.
+const LINK_MINUTES: u64 = 60;
+
 #[derive(Mailable)]
-#[mail(subject = "Your {project_key} task import failed", view = "mail.import-failed")]
-pub struct ImportFailedMail {
-    pub project_key: String,
-    pub project_name: String,
-    pub tasks_url: String,
+#[mail(subject = "Reset your password", view = "mail.password-reset")]
+pub struct PasswordResetMail {
+    pub name: String,
+    pub url: String,
+    pub minutes: u64,
 }
 
-impl ImportFailedMail {
-    pub fn new(project: &Project) -> laravel::Result<Self> {
-        Ok(Self {
-            project_key: project.key.clone(),
-            project_name: project.name.clone(),
-            tasks_url: route!(projects::tasks::index, project)?,
-        })
+impl PasswordResetMail {
+    pub fn new(user: &User, url: String) -> Self {
+        Self {
+            name: user.name.clone(),
+            url,
+            minutes: LINK_MINUTES,
+        }
+    }
+}
+
+#[derive(Mailable)]
+#[mail(subject = "Verify your email address", view = "mail.verify-email")]
+pub struct VerifyEmailMail {
+    pub name: String,
+    pub email: String,
+    pub url: String,
+    pub minutes: u64,
+}
+
+impl VerifyEmailMail {
+    pub fn new(user: &User, url: String) -> Self {
+        Self {
+            name: user.name.clone(),
+            email: user.email.clone(),
+            url,
+            minutes: LINK_MINUTES,
+        }
     }
 }

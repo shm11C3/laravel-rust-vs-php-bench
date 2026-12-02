@@ -1,3 +1,4 @@
+use laravel::auth::{Access, policy};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -34,6 +35,20 @@ impl Invitation {
 
     pub fn is_pending(&self) -> bool {
         self.accepted_at.is_none() && self.expires_at > laravel::now().timestamp()
+    }
+
+    /// What the audit log records about the invitation.
+    pub fn audit_summary(&self) -> serde_json::Value {
+        serde_json::json!({ "email": self.email, "role": self.role })
+    }
+}
+
+pub struct InvitationPolicy;
+
+#[policy]
+impl InvitationPolicy {
+    pub fn accept(user: &User) -> Access {
+        user.verified_only()
     }
 }
 

@@ -1,20 +1,26 @@
+pub mod audit_logs;
 pub mod automation_rules;
+pub mod cycle_time_reports;
 pub mod invitations;
 pub mod memberships;
 pub mod projects;
 pub mod search;
 pub mod webhooks;
+pub mod workload_reports;
 
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::actions;
-use crate::models::{Membership, Organization, OrganizationPolicy, Plan, Project, Role, User};
+use crate::models::{AuditLog, Membership, Organization, OrganizationPolicy, Plan, Project, Role, User};
+use crate::support::changes::Changes;
 
 #[laravel::input]
-#[validate(authenticated)]
+#[validate(authorize(OrganizationPolicy::create))]
 pub struct NewOrganization {
     #[validate(required, max_length(100))]
     name: String,
@@ -55,8 +61,10 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     Ok(inertia::render("Organizations/Index", props! { organizations }))
 }
 
-pub async fn create() -> Page {
-    inertia::render("Organizations/Create", ())
+pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(OrganizationPolicy::create, ()).await?;
+
+    Ok(inertia::render("Organizations/Create", ()))
 }
 
 pub async fn store(
@@ -98,9 +106,26 @@ pub async fn edit(Authenticated(user): Authenticated<User>, organization: Organi
 
 pub async fn update(
     mut organization: Organization,
-    Valid(input): Valid<OrganizationChanges>,
+    input: ValidRequest<OrganizationChanges>,
 ) -> laravel::Result<Redirect> {
-    update!(organization { ..input }).await?;
+    let (input, request) = input.into_parts();
+    let before = organization.clone();
+
+    db::transaction(async |_| {
+        update!(organization { ..input }).await?;
+
+        let mut changes = Changes::default();
+
+        changes.record("name", &before.name, &organization.name)?;
+        changes.record("plan", &before.plan, &organization.plan)?;
+
+        if !changes.is_empty() {
+            AuditLog::record(&request, &organization, "updated", changes).await?;
+        }
+
+        Ok(())
+    })
+    .await?;
 
     Ok(redirect!(show, &organization).with("success", "Organization updated."))
 }

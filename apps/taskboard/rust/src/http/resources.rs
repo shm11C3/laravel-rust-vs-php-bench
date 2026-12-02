@@ -1,11 +1,13 @@
+use std::collections::HashMap;
+
 use laravel::db::Builder;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
 use crate::models::{
-    Activity, ActivityKind, LabelRef, Milestone, NotificationData, NotificationKind, Priority, Project, Recurrence,
-    Task, TaskDependency, UserNotification, UserRef,
+    Activity, ActivityKind, CustomField, CustomFieldRef, LabelRef, Milestone, NotificationData, NotificationKind,
+    Priority, Project, Recurrence, Task, TaskDependency, User, UserNotification, UserRef,
 };
 use crate::support::milestones::Progress;
 
@@ -18,6 +20,28 @@ pub struct Data<T> {
 impl<T> Data<T> {
     pub fn new(data: T) -> Self {
         Self { data }
+    }
+}
+
+/// The signed-in user as the shared props and the profile page show them.
+#[derive(Clone, Debug, Serialize)]
+pub struct UserProfile {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub timezone: String,
+    pub email_verified_at: Option<Timestamp>,
+}
+
+impl From<&User> for UserProfile {
+    fn from(user: &User) -> Self {
+        Self {
+            id: user.id,
+            name: user.name.clone(),
+            email: user.email.clone(),
+            timezone: user.timezone.clone(),
+            email_verified_at: user.email_verified_at,
+        }
     }
 }
 
@@ -190,9 +214,11 @@ pub struct TaskDetail {
     pub description: Option<String>,
     pub estimate_minutes: Option<i32>,
     pub recurrence: Recurrence,
-    pub reporter: UserRef,
+    /// `None` once the reporter has deleted their account.
+    pub reporter: Option<UserRef>,
     pub parent: Option<TaskRef>,
     pub column: ColumnRef,
+    pub custom_fields: Vec<CustomFieldEntry>,
 }
 
 impl TaskDetail {
@@ -208,13 +234,46 @@ impl TaskDetail {
             description: task.description.clone(),
             estimate_minutes: task.estimate_minutes,
             recurrence: task.recurrence,
-            reporter: UserRef::from(&*task.reporter),
+            reporter: task.reporter.as_ref().map(UserRef::from),
             parent: task.parent.as_ref().map(|parent| TaskRef::new(parent, project)),
             column: ColumnRef {
                 id: task.column.id,
                 name: task.column.name.clone(),
             },
+            custom_fields: CustomFieldEntry::load(&task).await?,
         })
+    }
+}
+
+/// One of the project's custom fields with the task's value, `None` when it has none.
+#[derive(Clone, Debug, Serialize)]
+pub struct CustomFieldEntry {
+    #[serde(flatten)]
+    pub field: CustomFieldRef,
+    pub required: bool,
+    pub value: Option<String>,
+}
+
+impl CustomFieldEntry {
+    /// The project's fields in order, each with the task's value.
+    pub async fn load(task: &Task) -> laravel::Result<Vec<Self>> {
+        let fields = CustomField::of_project(task.project_id).get().await?;
+        let mut values: HashMap<i64, String> = task
+            .custom_field_values()
+            .get()
+            .await?
+            .into_iter()
+            .map(|value| (value.custom_field_id, value.value))
+            .collect();
+
+        Ok(fields
+            .iter()
+            .map(|field| Self {
+                field: CustomFieldRef::from(field),
+                required: field.required,
+                value: values.remove(&field.id),
+            })
+            .collect())
     }
 }
 

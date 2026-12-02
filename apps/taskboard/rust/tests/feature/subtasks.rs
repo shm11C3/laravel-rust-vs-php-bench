@@ -39,7 +39,7 @@ async fn subtasks_join_the_end_of_their_parents_column(app: Application) -> lara
     assert_eq!(subtask.title, "Part one");
     assert_eq!(subtask.column_id, columns[1].id);
     assert_eq!(subtask.position, 1);
-    assert_eq!(subtask.reporter_id, member.id);
+    assert_eq!(subtask.reporter_id, Some(member.id));
     events.assert_dispatched_where::<TaskCreated>(|event| event.task_id == subtask.id);
 
     app.get(format!("/tasks/{}", parent.id))

@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-use encoding_rs::{Encoding, SHIFT_JIS, UTF_8};
 use laravel::time::civil::Date;
 use serde::Serialize;
 
 use crate::models::Priority;
+use crate::support::calendar;
 
 /// The columns an import reads, in the order their problems are reported.
 pub const COLUMNS: [&str; 7] = [
@@ -117,33 +117,11 @@ impl Import {
     }
 }
 
-/// Reads an uploaded file as text. A byte order mark names the encoding (UTF-8 or UTF-16, as
-/// spreadsheet apps write them), and the mark itself is dropped. Without one, the file is UTF-8,
-/// or Shift JIS when it isn't valid UTF-8, as Excel saves CSV on Japanese Windows. Bytes that
-/// don't decode become U+FFFD.
-pub fn decode(bytes: &[u8]) -> String {
-    let (encoding, bom_length) = Encoding::for_bom(bytes).unwrap_or_else(|| {
-        let encoding = if std::str::from_utf8(bytes).is_ok() {
-            UTF_8
-        } else {
-            SHIFT_JIS
-        };
-
-        (encoding, 0)
-    });
-
-    let (text, _) = encoding.decode_without_bom_handling(&bytes[bom_length..]);
-
-    text.into_owned()
-}
-
 /// Splits RFC 4180 CSV into records. Quoted fields may hold delimiters, line breaks, and doubled
 /// quotes; lines end with `\n` or `\r\n`, and a leading UTF-8 byte order mark is dropped. An empty
-/// line is a record with one empty field, so it keeps its place in the numbering. Fields are
-/// separated by the [`delimiter`] the header uses.
+/// line is a record with one empty field, so it keeps its place in the numbering.
 pub fn records(csv: &str) -> Vec<Vec<String>> {
     let csv = csv.strip_prefix('\u{feff}').unwrap_or(csv);
-    let delimiter = delimiter(csv);
     let mut records = Vec::new();
     let mut record = Vec::new();
     let mut field = String::new();
@@ -161,7 +139,7 @@ pub fn records(csv: &str) -> Vec<Vec<String>> {
                 }
             }
             '"' if field.is_empty() => quoted = true,
-            _ if character == delimiter && !quoted => record.push(std::mem::take(&mut field)),
+            ',' if !quoted => record.push(std::mem::take(&mut field)),
             '\r' if !quoted && chars.peek() == Some(&'\n') => {}
             '\n' if !quoted => {
                 record.push(std::mem::take(&mut field));
@@ -177,40 +155,6 @@ pub fn records(csv: &str) -> Vec<Vec<String>> {
     }
 
     records
-}
-
-/// The character that separates the header's fields: a comma, unless the header holds more tabs
-/// or semicolons, as spreadsheets save "tab delimited" text and, in many locales, CSV. Delimiters
-/// inside quotes don't count.
-pub fn delimiter(csv: &str) -> char {
-    const CANDIDATES: [char; 3] = [',', '\t', ';'];
-
-    let mut counts = [0_usize; CANDIDATES.len()];
-    let mut quoted = false;
-
-    for character in csv.chars() {
-        match character {
-            '"' => quoted = !quoted,
-            '\n' if !quoted => break,
-            _ if !quoted => {
-                if let Some(index) = CANDIDATES.iter().position(|&candidate| candidate == character) {
-                    counts[index] += 1;
-                }
-            }
-            _ => {}
-        }
-    }
-
-    // Ties go to the earlier candidate, so a header without any delimiter reads as CSV...
-    let mut best = 0;
-
-    for index in 1..CANDIDATES.len() {
-        if counts[index] > counts[best] {
-            best = index;
-        }
-    }
-
-    CANDIDATES[best]
 }
 
 /// The index of each known column, by name. When a name repeats, the first column wins.
@@ -266,7 +210,7 @@ fn row<S: BuildHasher>(
     }
 
     let due_on = Some(value("due_on")).filter(|due_on| !due_on.is_empty());
-    let parsed_due_on = due_on.and_then(date);
+    let parsed_due_on = due_on.and_then(calendar::parse_date);
     if due_on.is_some() && parsed_due_on.is_none() {
         errors.push("The due date must be a date in YYYY-MM-DD format.".to_owned());
     }
@@ -312,29 +256,6 @@ fn priority(value: &str) -> Option<Priority> {
         "urgent" => Some(Priority::Urgent),
         _ => None,
     }
-}
-
-/// A real calendar date written exactly as `YYYY-MM-DD`.
-fn date(value: &str) -> Option<Date> {
-    let bytes = value.as_bytes();
-    let shaped = bytes.len() == 10
-        && bytes[4] == b'-'
-        && bytes[7] == b'-'
-        && bytes
-            .iter()
-            .enumerate()
-            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
-
-    if !shaped {
-        return None;
-    }
-
-    Date::new(
-        value[0..4].parse().ok()?,
-        value[5..7].parse().ok()?,
-        value[8..10].parse().ok()?,
-    )
-    .ok()
 }
 
 /// Digits only, within the estimate's range.

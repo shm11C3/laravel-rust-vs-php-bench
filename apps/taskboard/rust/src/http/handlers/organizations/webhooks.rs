@@ -1,10 +1,13 @@
-use laravel::db::Json;
+use laravel::db::{self, Json};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde::Serialize;
+use serde_json::json;
 
-use crate::models::{Organization, OrganizationPolicy, User, Webhook, WebhookDelivery, WebhookEvent};
+use crate::models::{AuditLog, Organization, OrganizationPolicy, User, Webhook, WebhookDelivery, WebhookEvent};
+use crate::support::changes::Changes;
 
 #[laravel::input]
 #[validate(authorize(OrganizationPolicy::manage, route("organization")))]
@@ -60,53 +63,93 @@ pub async fn index(Authenticated(user): Authenticated<User>, organization: Organ
     Ok(inertia::render("Webhooks/Index", props! { organization, webhooks }))
 }
 
-pub async fn store(organization: Organization, Valid(input): Valid<NewWebhook>) -> laravel::Result<Redirect> {
-    create!(Webhook {
-        organization: &organization,
-        url: input.url,
-        secret: Webhook::new_secret()?,
-        events: Json(input.events),
-        enabled: input.enabled.unwrap_or(true),
+pub async fn store(organization: Organization, input: ValidRequest<NewWebhook>) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
+
+    db::transaction(async |_| {
+        let webhook = create!(Webhook {
+            organization: &organization,
+            url: input.url,
+            secret: Webhook::new_secret()?,
+            events: Json(input.events),
+            enabled: input.enabled.unwrap_or(true),
+        })
+        .await?;
+
+        AuditLog::record(&request, &webhook, "created", json!({ "url": webhook.url })).await?;
+
+        Ok(())
     })
     .await?;
 
     Ok(redirect!(index, &organization).with("success", "Webhook created."))
 }
 
+/// Changes to the URL, events, or `enabled` are audited together, and a new secret separately.
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     mut webhook: Webhook,
-    Valid(input): Valid<WebhookChanges>,
+    input: ValidRequest<WebhookChanges>,
+) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
+    let organization = Organization::find_or_fail(webhook.organization_id).await?;
+
+    user.authorize(OrganizationPolicy::manage, &organization).await?;
+
+    let before = webhook.clone();
+    let enabled = input.enabled.unwrap_or(webhook.enabled);
+
+    db::transaction(async |_| {
+        update!(webhook {
+            url: input.url,
+            events: Json(input.events),
+            enabled,
+        })
+        .await?;
+
+        let mut changes = Changes::default();
+
+        changes.record("url", &before.url, &webhook.url)?;
+        changes.record("events", &before.events, &webhook.events)?;
+        changes.record("enabled", &before.enabled, &webhook.enabled)?;
+
+        if !changes.is_empty() {
+            changes.note("url", &webhook.url)?;
+
+            AuditLog::record(&request, &webhook, "updated", changes).await?;
+        }
+
+        if input.rotate_secret {
+            update!(webhook {
+                secret: Webhook::new_secret()?
+            })
+            .await?;
+
+            AuditLog::record(&request, &webhook, "secret_rotated", json!({ "url": webhook.url })).await?;
+        }
+
+        Ok(())
+    })
+    .await?;
+
+    Ok(redirect!(index, &organization).with("success", "Webhook updated."))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    webhook: Webhook,
+    request: Request,
 ) -> laravel::Result<Redirect> {
     let organization = Organization::find_or_fail(webhook.organization_id).await?;
 
     user.authorize(OrganizationPolicy::manage, &organization).await?;
 
-    let enabled = input.enabled.unwrap_or(webhook.enabled);
+    db::transaction(async |_| {
+        AuditLog::record(&request, &webhook, "deleted", json!({ "url": webhook.url })).await?;
 
-    update!(webhook {
-        url: input.url,
-        events: Json(input.events),
-        enabled,
+        webhook.delete().await
     })
     .await?;
-
-    if input.rotate_secret {
-        update!(webhook {
-            secret: Webhook::new_secret()?
-        })
-        .await?;
-    }
-
-    Ok(redirect!(index, &organization).with("success", "Webhook updated."))
-}
-
-pub async fn destroy(Authenticated(user): Authenticated<User>, webhook: Webhook) -> laravel::Result<Redirect> {
-    let organization = Organization::find_or_fail(webhook.organization_id).await?;
-
-    user.authorize(OrganizationPolicy::manage, &organization).await?;
-
-    webhook.delete().await?;
 
     Ok(redirect!(index, &organization).with("success", "Webhook deleted."))
 }

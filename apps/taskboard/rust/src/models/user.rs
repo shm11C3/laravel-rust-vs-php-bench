@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Access, Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::db::Builder;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
@@ -9,10 +9,10 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{ApiToken, Membership, Task, UserNotification};
+use crate::models::{ApiToken, Membership, Role, Task, UserNotification};
 
 #[model]
-#[derive(Authenticatable)]
+#[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     pub id: i64,
     pub name: String,
@@ -38,6 +38,33 @@ pub struct User {
 }
 
 impl User {
+    /// Allows the user once they've verified their email address, as starting or joining an
+    /// organization requires.
+    pub fn verified_only(&self) -> Access {
+        if self.has_verified_email() {
+            Access::allow()
+        } else {
+            Access::deny("Verify your email address first.")
+        }
+    }
+
+    /// Whether an organization has the user as its only owner, so it would be left without one.
+    pub async fn is_sole_owner(&self) -> laravel::Result<bool> {
+        let owned = self
+            .memberships()
+            .filter(Membership::role.eq(Role::Owner))
+            .pluck(Membership::organization_id)
+            .await?;
+
+        for organization_id in owned {
+            if Membership::owners_count(organization_id).await? == 1 {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     /// Today's date where the user lives, or in UTC when their timezone isn't recognized.
     pub fn today(&self) -> Date {
         laravel::now()

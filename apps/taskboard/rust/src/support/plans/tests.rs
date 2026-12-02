@@ -1,4 +1,4 @@
-use super::{allows, describe, exceeds};
+use super::allows;
 use crate::models::Plan;
 
 #[test]
@@ -40,17 +40,4 @@ fn a_free_organization_fills_up_at_its_fourth_project() {
 
     assert!(allows(limit, 2));
     assert!(!allows(limit, 3));
-}
-
-#[test]
-fn only_going_past_a_limit_exceeds_it() {
-    assert!(!exceeds(None, 1_000));
-    assert!(!exceeds(Some(3), 3));
-    assert!(exceeds(Some(3), 4));
-}
-
-#[test]
-fn usage_reads_as_used_over_limit() {
-    assert_eq!(describe(Some(5), 2), "2 / 5");
-    assert_eq!(describe(None, 7), "7 / unlimited");
 }

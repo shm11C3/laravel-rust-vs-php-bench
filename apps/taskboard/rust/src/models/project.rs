@@ -8,7 +8,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    Column, Label, Membership, Milestone, Organization, ProjectMember, Role, Task, TaskTemplate, User,
+    Column, CustomField, Label, Membership, Milestone, Organization, ProjectMember, Role, Task, TaskTemplate, User,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -50,6 +50,8 @@ pub struct Project {
     #[has_many]
     pub task_templates: HasMany<TaskTemplate>,
     #[has_many]
+    pub custom_fields: HasMany<CustomField>,
+    #[has_many]
     pub project_members: HasMany<ProjectMember>,
     #[belongs_to_many(table = "project_members")]
     pub members: BelongsToMany<User>,
@@ -62,6 +64,11 @@ impl Project {
 
     pub fn is_led_by(&self, user: &User) -> bool {
         self.lead_id == Some(user.id)
+    }
+
+    /// What the audit log records about the project itself.
+    pub fn audit_summary(&self) -> serde_json::Value {
+        serde_json::json!({ "key": self.key, "name": self.name })
     }
 
     /// The organization's projects that someone with `role` may see: admins see every project,

@@ -3,22 +3,41 @@ use std::collections::BTreeMap;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{Field, InputValue, RuleError, ValidationRule, invalid};
 
+use crate::http::handlers::projects::tasks::TaskFilters;
 use crate::models::{Project, ProjectPolicy, SavedFilter, SavedFilterPolicy, User};
 
-/// `filters` uses the task list's query keys. An empty object stands for the default list.
+/// `filters` uses the task list's keys, with `cf.{ID}` for custom fields. An empty object stands
+/// for the default list.
 #[laravel::input]
 #[validate(authorize(ProjectPolicy::view, route("project")))]
 pub struct NewSavedFilter {
     #[validate(required, max_length(50))]
     name: String,
-    #[validate(
-        present,
-        allowed_keys("assignee", "label", "priority", "due", "q", "status"),
-        each(max_length(200))
-    )]
+    #[validate(present, FilterKeys, each(max_length(200)))]
     filters: BTreeMap<String, Option<String>>,
+}
+
+/// Every key is one the task list filters by.
+struct FilterKeys;
+
+impl ValidationRule for FilterKeys {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let keys = field
+            .value
+            .and_then(InputValue::as_object)
+            .into_iter()
+            .flat_map(|filters| filters.keys());
+
+        for key in keys {
+            if !TaskFilters::is_key(key) {
+                return Err(field.reject("The filters contain an unknown key."));
+            }
+        }
+
+        Ok(())
+    }
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>, project: Project) -> laravel::Result<Page> {

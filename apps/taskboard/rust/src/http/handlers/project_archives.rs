@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -5,14 +6,25 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::organizations::projects::PROJECT_LIMIT_REACHED;
 use crate::http::handlers::projects;
-use crate::models::{Organization, Project, ProjectPolicy, User};
+use crate::models::{AuditLog, Organization, Project, ProjectPolicy, User};
 
-pub async fn store(Authenticated(user): Authenticated<User>, mut project: Project) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    mut project: Project,
+    request: Request,
+) -> laravel::Result<Redirect> {
     user.authorize(ProjectPolicy::archive, &project).await?;
 
     if !project.is_archived() {
-        update!(project {
-            archived_at: laravel::now()
+        db::transaction(async |_| {
+            update!(project {
+                archived_at: laravel::now()
+            })
+            .await?;
+
+            AuditLog::record(&request, &project, "archived", project.audit_summary()).await?;
+
+            Ok(())
         })
         .await?;
     }
@@ -21,7 +33,11 @@ pub async fn store(Authenticated(user): Authenticated<User>, mut project: Projec
 }
 
 /// Restores the project, which counts against the plan's project limit again.
-pub async fn destroy(Authenticated(user): Authenticated<User>, mut project: Project) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    mut project: Project,
+    request: Request,
+) -> laravel::Result<Redirect> {
     user.authorize(ProjectPolicy::archive, &project).await?;
 
     if project.is_archived() {
@@ -30,12 +46,19 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut project: Proj
         if !organization.has_room_for_project().await? {
             invalid!(plan => PROJECT_LIMIT_REACHED);
         }
-    }
 
-    update!(project {
-        archived_at: None::<Timestamp>
-    })
-    .await?;
+        db::transaction(async |_| {
+            update!(project {
+                archived_at: None::<Timestamp>
+            })
+            .await?;
+
+            AuditLog::record(&request, &project, "unarchived", project.audit_summary()).await?;
+
+            Ok(())
+        })
+        .await?;
+    }
 
     Ok(redirect!(projects::show, &project).with("success", "Project restored."))
 }

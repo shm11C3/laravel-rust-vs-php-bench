@@ -1,6 +1,7 @@
 pub mod attachments;
 pub mod checklist_items;
 pub mod comments;
+pub mod custom_fields;
 pub mod dependencies;
 pub mod subtasks;
 pub mod time_entries;
@@ -144,6 +145,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, task: Task) -> larav
     let blocked_by = DependencyEntry::load(&task, &project, false).await?;
     let blocking = DependencyEntry::load(&task, &project, true).await?;
     let activities = activity_rows(&task, &project).await?;
+    let custom_fields = detail.custom_fields.clone();
 
     let can = Abilities {
         update: user.can(ProjectPolicy::write_tasks, &project).await?,
@@ -168,6 +170,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, task: Task) -> larav
             milestones,
             blocked_by,
             blocking,
+            custom_fields,
             activities,
             can,
         },

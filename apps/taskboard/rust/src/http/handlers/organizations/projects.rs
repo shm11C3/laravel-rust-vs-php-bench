@@ -2,13 +2,13 @@ use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::validation::{Rule, Rules, ValidatesRequest, invalid};
+use laravel::validation::{Rule, Rules, ValidRequest, ValidatesRequest, invalid};
 use serde::Serialize;
 
 use crate::actions;
 use crate::http::handlers::projects;
 use crate::http::rules::RoomForProject;
-use crate::models::{Membership, Organization, OrganizationPolicy, Project, User, UserRef, Visibility};
+use crate::models::{AuditLog, Membership, Organization, OrganizationPolicy, Project, User, UserRef, Visibility};
 
 /// Why a project can't be added or restored on the organization's plan.
 pub const PROJECT_LIMIT_REACHED: &str = "Your plan's project limit has been reached.";
@@ -114,8 +114,10 @@ pub async fn create(Authenticated(user): Authenticated<User>, organization: Orga
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     organization: Organization,
-    Valid(input): Valid<NewProject>,
+    input: ValidRequest<NewProject>,
 ) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
+
     if let Some(lead_id) = input.lead_id
         && !Membership::is_contributor(organization.id, lead_id).await?
     {
@@ -131,6 +133,8 @@ pub async fn store(
         .await?;
 
         actions::projects::set_up(&project, &user).await?;
+
+        AuditLog::record(&request, &project, "created", project.audit_summary()).await?;
 
         Ok(project)
     })

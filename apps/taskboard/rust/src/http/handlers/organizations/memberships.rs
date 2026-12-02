@@ -1,13 +1,15 @@
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
+use serde_json::json;
 
 use crate::actions;
 use crate::http::handlers::organizations;
-use crate::models::{Membership, MembershipPolicy, Organization, OrganizationPolicy, Role, User};
+use crate::models::{AuditLog, Membership, MembershipPolicy, Organization, OrganizationPolicy, Role, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -64,8 +66,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, organization: Organ
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     mut membership: Membership,
-    Valid(input): Valid<RoleChange>,
+    input: ValidRequest<RoleChange>,
 ) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
+
     user.authorize(MembershipPolicy::update, (&membership, &input.role))
         .await?;
 
@@ -73,12 +77,29 @@ pub async fn update(
         invalid!(role => "An organization needs at least one owner.");
     }
 
-    update!(membership { role: input.role }).await?;
+    let previous = membership.role;
+
+    db::transaction(async |_| {
+        update!(membership { role: input.role }).await?;
+
+        if membership.role != previous {
+            let changes = json!({ "role": [previous, membership.role], "user_id": membership.user_id });
+
+            AuditLog::record(&request, &membership, "role_changed", changes).await?;
+        }
+
+        Ok(())
+    })
+    .await?;
 
     Ok(redirect!(index, membership.organization_id).with("success", "Role updated."))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, membership: Membership) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    membership: Membership,
+    request: Request,
+) -> laravel::Result<Redirect> {
     user.authorize(MembershipPolicy::delete, &membership).await?;
 
     if is_last_owner(&membership).await? {
@@ -88,7 +109,14 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, membership: Membe
     let organization_id = membership.organization_id;
     let left = membership.user_id == user.id;
 
-    actions::memberships::remove(membership).await?;
+    Box::pin(db::transaction(async |_| {
+        let changes = json!({ "user_id": membership.user_id, "role": membership.role });
+
+        AuditLog::record(&request, &membership, "removed", changes).await?;
+
+        actions::memberships::remove(membership).await
+    }))
+    .await?;
 
     if left {
         return Ok(redirect!(organizations::index).with("success", "You left the organization."));

@@ -4,12 +4,12 @@ use laravel::mail;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::{Rule, Rules, ValidatesRequest};
+use laravel::validation::{Rule, Rules, ValidRequest, ValidatesRequest};
 use serde::Serialize;
 
 use crate::http::rules::{NotAMember, RoomForMember};
 use crate::mail::InvitationMail;
-use crate::models::{Invitation, Organization, OrganizationPolicy, Role, User, UserRef};
+use crate::models::{AuditLog, Invitation, Organization, OrganizationPolicy, Role, User, UserRef};
 
 #[laravel::input]
 pub struct NewInvitation {
@@ -83,8 +83,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, organization: Organ
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     organization: Organization,
-    Valid(input): Valid<NewInvitation>,
+    input: ValidRequest<NewInvitation>,
 ) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
+
     let invitation = db::transaction(async |_| {
         organization
             .invitations()
@@ -92,7 +94,7 @@ pub async fn store(
             .delete()
             .await?;
 
-        create!(Invitation {
+        let invitation = create!(Invitation {
             organization: &organization,
             email: &input.email,
             role: input.role,
@@ -100,7 +102,11 @@ pub async fn store(
             inviter: &user,
             expires_at: laravel::now().plus(Invitation::VALID_FOR_DAYS.days()),
         })
-        .await
+        .await?;
+
+        AuditLog::record(&request, &invitation, "created", invitation.audit_summary()).await?;
+
+        Ok(invitation)
     })
     .await?;
 
@@ -111,12 +117,21 @@ pub async fn store(
     Ok(redirect!(index, &organization).with("success", "Invitation sent."))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, invitation: Invitation) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    invitation: Invitation,
+    request: Request,
+) -> laravel::Result<Redirect> {
     let organization = Organization::find_or_fail(invitation.organization_id).await?;
 
     user.authorize(OrganizationPolicy::manage, &organization).await?;
 
-    invitation.delete().await?;
+    db::transaction(async |_| {
+        AuditLog::record(&request, &invitation, "revoked", invitation.audit_summary()).await?;
+
+        invitation.delete().await
+    })
+    .await?;
 
     Ok(redirect!(index, &organization).with("success", "Invitation cancelled."))
 }

@@ -155,7 +155,13 @@ async fn shared_props_describe_the_signed_in_user(app: Application) -> laravel::
         .assert_inertia()
         .equals(
             "auth.user",
-            json!({ "id": user.id, "name": "Ada", "email": "ada@example.com", "timezone": "UTC" }),
+            json!({
+                "id": user.id,
+                "name": "Ada",
+                "email": "ada@example.com",
+                "timezone": "UTC",
+                "email_verified_at": user.email_verified_at,
+            }),
         )
         .equals("flash.success", json!(null))
         .equals("unread_notifications", 0);

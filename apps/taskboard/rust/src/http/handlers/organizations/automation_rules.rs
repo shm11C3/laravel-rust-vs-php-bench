@@ -1,19 +1,20 @@
 use std::collections::HashSet;
 
-use laravel::db::Json;
+use laravel::db::{self, Json};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::InvalidInput;
+use laravel::validation::{InvalidInput, ValidRequest};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::http::resources::ColumnRef;
 use crate::models::{
-    ActionType, AutomationRule, Column, ConditionField, ConditionOperator, Label, LabelRef, Membership, Organization,
-    OrganizationPolicy, Project, RuleAction, RuleCondition, Trigger, User, UserRef,
+    ActionType, AuditLog, AutomationRule, Column, ConditionField, ConditionOperator, Label, LabelRef, Membership,
+    Organization, OrganizationPolicy, Project, RuleAction, RuleCondition, Trigger, User, UserRef,
 };
 use crate::support::automation::{self, RuleTargets};
+use crate::support::changes::Changes;
 
 /// A rule as the form sends it. What each condition's or action's `value` must be depends on its
 /// field or type, so those values are checked once the organization is known.
@@ -193,20 +194,29 @@ pub async fn index(Authenticated(user): Authenticated<User>, organization: Organ
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     organization: Organization,
-    Valid(input): Valid<RuleForm>,
+    input: ValidRequest<RuleForm>,
 ) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
+
     user.authorize(OrganizationPolicy::manage, &organization).await?;
 
     let rule = input.check(&organization).await?;
 
-    create!(AutomationRule {
-        organization: &organization,
-        project_id: rule.project_id,
-        name: rule.name,
-        trigger: rule.trigger,
-        conditions: Json(rule.conditions),
-        actions: Json(rule.actions),
-        enabled: rule.enabled.unwrap_or(true),
+    db::transaction(async |_| {
+        let rule = create!(AutomationRule {
+            organization: &organization,
+            project_id: rule.project_id,
+            name: rule.name,
+            trigger: rule.trigger,
+            conditions: Json(rule.conditions),
+            actions: Json(rule.actions),
+            enabled: rule.enabled.unwrap_or(true),
+        })
+        .await?;
+
+        AuditLog::record(&request, &rule, "created", json!({ "name": rule.name })).await?;
+
+        Ok(())
     })
     .await?;
 
@@ -217,22 +227,45 @@ pub async fn store(
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     mut automation_rule: AutomationRule,
-    Valid(input): Valid<RuleForm>,
+    input: ValidRequest<RuleForm>,
 ) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
     let organization = Organization::find_or_fail(automation_rule.organization_id).await?;
 
     user.authorize(OrganizationPolicy::manage, &organization).await?;
 
     let rule = input.check(&organization).await?;
     let enabled = rule.enabled.unwrap_or(automation_rule.enabled);
+    let before = automation_rule.clone();
 
-    update!(automation_rule {
-        project_id: rule.project_id,
-        name: rule.name,
-        trigger: rule.trigger,
-        conditions: Json(rule.conditions),
-        actions: Json(rule.actions),
-        enabled,
+    db::transaction(async |_| {
+        update!(automation_rule {
+            project_id: rule.project_id,
+            name: rule.name,
+            trigger: rule.trigger,
+            conditions: Json(rule.conditions),
+            actions: Json(rule.actions),
+            enabled,
+        })
+        .await?;
+
+        let after = &automation_rule;
+        let mut changes = Changes::default();
+
+        changes.record("project_id", &before.project_id, &after.project_id)?;
+        changes.record("name", &before.name, &after.name)?;
+        changes.record("trigger", &before.trigger, &after.trigger)?;
+        changes.record("conditions", &before.conditions, &after.conditions)?;
+        changes.record("actions", &before.actions, &after.actions)?;
+        changes.record("enabled", &before.enabled, &after.enabled)?;
+
+        if !changes.is_empty() {
+            changes.note("name", &after.name)?;
+
+            AuditLog::record(&request, after, "updated", changes).await?;
+        }
+
+        Ok(())
     })
     .await?;
 
@@ -242,12 +275,20 @@ pub async fn update(
 pub async fn destroy(
     Authenticated(user): Authenticated<User>,
     automation_rule: AutomationRule,
+    request: Request,
 ) -> laravel::Result<Redirect> {
     let organization = Organization::find_or_fail(automation_rule.organization_id).await?;
 
     user.authorize(OrganizationPolicy::manage, &organization).await?;
 
-    automation_rule.delete().await?;
+    db::transaction(async |_| {
+        let changes = json!({ "name": automation_rule.name });
+
+        AuditLog::record(&request, &automation_rule, "deleted", changes).await?;
+
+        automation_rule.delete().await
+    })
+    .await?;
 
     Ok(redirect!(index, &organization).with("success", "Rule deleted."))
 }

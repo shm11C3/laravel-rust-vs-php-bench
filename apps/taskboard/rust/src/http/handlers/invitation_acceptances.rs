@@ -3,10 +3,11 @@ use laravel::validation::invalid;
 
 use crate::actions;
 use crate::http::handlers::organizations;
-use crate::models::{Invitation, Membership, Organization, User};
+use crate::models::{Invitation, InvitationPolicy, Membership, Organization, User};
 
+/// Only people who have verified their email address may join, checked before the input is.
 #[laravel::input]
-#[validate(authenticated)]
+#[validate(authorize(InvitationPolicy::accept))]
 pub struct Acceptance {
     #[validate(required)]
     token: String,

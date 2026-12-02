@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{AutomationRule, Invitation, Membership, Project, Role, User, Webhook};
+use crate::models::{AuditLog, AutomationRule, Invitation, Membership, Project, Role, User, Webhook};
 use crate::support::plans;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -46,13 +46,6 @@ pub struct PlanUsage {
     pub members_limit: Option<u64>,
 }
 
-impl PlanUsage {
-    /// Whether the organization uses more than its plan allows, as it may after a downgrade.
-    pub fn is_over_limit(&self) -> bool {
-        plans::exceeds(self.projects_limit, self.projects) || plans::exceeds(self.members_limit, self.members)
-    }
-}
-
 #[model]
 pub struct Organization {
     pub id: i64,
@@ -74,6 +67,8 @@ pub struct Organization {
     pub webhooks: HasMany<Webhook>,
     #[has_many]
     pub automation_rules: HasMany<AutomationRule>,
+    #[has_many]
+    pub audit_logs: HasMany<AuditLog>,
 }
 
 impl Organization {
@@ -140,6 +135,10 @@ pub struct OrganizationPolicy;
 
 #[policy]
 impl OrganizationPolicy {
+    pub fn create(user: &User) -> Access {
+        user.verified_only()
+    }
+
     pub async fn view(user: &User, organization: &Organization) -> laravel::Result<Access> {
         Ok(Role::at_least(organization.role_of(user).await?, Role::Guest))
     }
