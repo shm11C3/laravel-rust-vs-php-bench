@@ -179,6 +179,60 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 - コールドビルドの値は、最初の計測で測ったものです。この計測は、編集用のダミー関数が未使用として clippy に止められ、途中で失敗しました。
 - やり直した計測では、最初の計測で残った依存クレートのビルド結果を使ったため、コールドビルドの値として使えません。
 
+#### Taskboard をクレートに分割した版（Rust のみ）
+
+[`apps/taskboard/rust-split`](apps/taskboard/rust-split) は、Taskboard の Rust 版を10クレートのワークスペースに分けたものです。分割に必要な変更（`pub`、パス、サービスプロバイダ）以外はコードを変えておらず、同じテスト（単体137件、フィーチャー430件）と lint が通ります。
+
+**クレートの構成**
+
+| クレート | 中身 | 行数 |
+|---|---|---:|
+| core | モデル（ポリシー・ファクトリ）、イベント、純粋関数 | 3,348 |
+| domain | アクション、ジョブ、メール | 1,137 |
+| http | JSON 整形、入力フォーム、検証ルール | 439 |
+| account / projects / organizations / tasks / api | 領域ごとのハンドラと、ルートを登録するサービスプロバイダ | 411〜1,295 |
+| listeners | リスナーと、リマインドのジョブ・メール | 472 |
+| アプリ本体 | 設定、ミドルウェア、スケジュール、マイグレーション、フィーチャーテスト | 774 |
+
+**依存関係**
+- 依存の向きは core → domain → projects → tasks → api・listeners → アプリ本体です。
+- メールがハンドラへのリンクを組み立てるので、メールとジョブは、リンク先のハンドラと同じクレートか、その上のクレートに置いています。
+- 分割で行数は131行（1.2%）増えました。
+
+**計測結果（中央値）**
+
+| | 1クレート | 10クレート |
+|---|---:|---:|
+| 依存クレートを含むコールドビルド | 166.6 s | 181.2 s |
+| アプリのフレッシュビルド（dev / release） | 139.4 / 152.9 s | 146.8 / 187.3 s |
+| ハンドラを1行編集後の `build`（末端クレート） | 5.01 s | **1.83 s** |
+| ドメインの純粋関数を1行編集後の `build`（core） | 5.02 s | 6.36 s |
+| モデルを1行編集後の `build`（core） | 4.84 s | 7.14 s |
+| core を編集後の `check` / `clippy` | 1.19 / 6.82 s | 4.04 / 13.08 s |
+| 編集後のテストビルド（単体 / フィーチャー） | 2.25 / 6.30 s | 1.67 / 8.43 s |
+| テストの実行（単体 / フィーチャー） | 0.22 / 2.86 s | 0.22 / 3.08 s |
+| ハンドラ編集 → 最初のレスポンス | 6.83 s | **3.74 s** |
+
+`cargo build --timings` で見た、フレッシュビルドの各クレートの開始と所要時間は次のとおりです。
+
+| クレート | 開始 | 所要 |
+|---|---:|---:|
+| core | 0.5 s | **126.9 s** |
+| domain / http | 124.4 s | 4.5 / 2.6 s |
+| account / projects | 128.4 s | 3.5 / 5.0 s |
+| organizations / tasks | 132.8 s | 4.6 / 5.5 s |
+| api / listeners | 137.7 s | 3.0 / 2.5 s |
+| アプリ本体（lib + bin） | 140.4 s | 3.1 s |
+
+**わかったこと**
+- **重いのは core だけです。** フレッシュビルド143秒のうち127秒が core（3,348行）のコンパイルでした。残りの約7,500行は9クレートに分かれ、各2〜6秒のコンパイルが並列に進んで、core のあと約16秒で終わります。全クレートが core に依存するので、core の間はほかのクレートが並列に走れず、フレッシュビルドは速くなりませんでした。
+- **重さの原因は core にありそうです。** 1クレート版の時間の大半が型チェック（うちコヒーレンス検査49.5秒）と借用チェックだったことと合わせると、原因はモデル・イベント・純粋関数のどこかにあると考えられます。ただし、どの型やマクロかまでは特定していません。
+- **ハンドラの編集は約3分の1になりました。** 末端クレートのハンドラを編集したときの `build` は5.0秒から1.8秒に、レスポンスまでは6.8秒から3.7秒に縮みました。日々の編集の多くはハンドラ側なので、開発ループには効きます。
+- **core の編集は遅くなりました。** core を編集すると、下流の9クレートがすべて再コンパイルされるので、`build` は5.0秒から6.4〜7.1秒に、`check` は1.2秒から4.0秒になりました。
+- **release のフレッシュビルドは長くなりました（153秒から187秒）。** クレートごとにコード生成と最適化が分かれ、クレートをまたぐインライン化のための処理が増えるためと考えられます（未検証）。
+
+生データは [`results/taskboard.json`](results/taskboard.json) の `rust-split` と、[`results/taskboard-split.log`](results/taskboard-split.log) にあります。
+
 ### CI（GitHub Actions、ジョブを並列実行）
 
 [`.github/workflows/bench-ci.yml`](.github/workflows/bench-ci.yml) で、各フレームワークのビルド・lint・単体テスト・フィーチャーテストを、4つの並列ジョブとして実行しました。
@@ -286,7 +340,8 @@ Cargo は `tests/` 直下のファイルを1つずつ別バイナリにします
 | `gen_workspace.py`, `bench_workspace.py` | N 個のリソースを K 個のクレートに分けたワークスペースの生成と計測 |
 | `bench_complex.py` | 複雑なワークロードの Rust と PHP の計測 |
 | `apps/taskboard/` | 実アプリ Taskboard（仕様、契約、Rust 版、PHP 版、差分の記録） |
-| `bench_taskboard.py` | Taskboard の Rust と PHP の計測 |
+| `apps/taskboard/rust-split/` | Taskboard の Rust 版を10クレートに分けたワークスペース |
+| `bench_taskboard.py` | Taskboard の Rust（1クレート・分割版）と PHP の計測 |
 | `.github/workflows/bench-ci.yml`, `ci_timings.py` | CI（並列ジョブ）での計測と、ジョブ時間の集計 |
 | `e2e_rust.py` | Rust の編集 → ビルド → 再起動 → 初回応答を通しで計測 |
 | `results/` | 生データ（JSON）とログ |
@@ -316,7 +371,7 @@ python3 bench_complex.py rust-app /tmp/complex results/complex.json 25 50 100
 ```
 
 ```bash
-python3 bench_taskboard.py /tmp/taskboard results/taskboard.json rust php
+python3 bench_taskboard.py /tmp/taskboard results/taskboard.json rust rust-split php
 ```
 
 `setup.sh` は次の準備をします。

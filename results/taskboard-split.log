@@ -1,0 +1,26 @@
+[rust-split taskboard]
+  cold_build (with dependencies): 181.15s
+  fresh_build: median 146.76s  ['146.76', '150.43', '144.85']
+  incr_build_domain: median 6.36s  ['6.83', '6.52', '6.23', '6.28', '6.36']
+  incr_build_handler: median 1.83s  ['1.83', '1.85', '1.85', '1.80', '1.83']
+  incr_build_model: median 7.14s  ['7.05', '7.14', '7.10', '7.20', '7.20']
+  incr_check: median 4.04s  ['4.22', '4.04', '3.90', '3.90', '4.24']
+  incr_clippy: median 13.08s  ['13.56', '13.08', '12.90']
+  incr_unit_test_build: median 1.67s  ['2.07', '1.67', '1.66']
+  incr_feature_test_build: median 8.43s  ['9.49', '7.90', '8.43']
+  unit_test_run: ['0.24', '0.21'] (137 tests)
+  feature_test_run: ['3.15', '3.00'] (430 tests)
+  edit_to_response: median 3.74s
+  release_fresh_build: ['187.08', '187.46']
+    taskboard-core: start 0.5s, 126.9s
+    taskboard-domain: start 124.4s, 4.5s
+    taskboard-http: start 124.4s, 2.6s
+    taskboard-account: start 128.4s, 3.5s
+    taskboard-projects: start 128.4s, 5.0s
+    taskboard-organizations: start 132.8s, 4.6s
+    taskboard-tasks: start 132.8s, 5.5s
+    taskboard-api: start 137.7s, 3.0s
+    taskboard-listeners: start 137.7s, 2.5s
+    taskboard-split: start 140.4s, 1.8s
+    taskboard-split taskboard-split "bin": start 142.3s, 1.3s
+done

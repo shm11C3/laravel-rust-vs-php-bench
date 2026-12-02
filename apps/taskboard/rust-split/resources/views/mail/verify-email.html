@@ -1,0 +1,11 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Verify your email address</h1>
+    <p>Hi {{ name }}, please confirm that <strong>{{ email }}</strong> is your email address.</p>
+
+    {{ mail.button("Verify email address", url) }}
+
+    <p>This link expires in {{ minutes }} minutes.</p>
+{% endblock %}

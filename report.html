@@ -138,8 +138,8 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
         <p>Taskboard のフィーチャーテスト実行（Rust 430件 / PHP 500件）。Rust は並列、PHP は直列。</p>
       </div>
       <div class="finding">
-        <span class="big">4〜12<small> 分</small> / &lt;1<small> 分</small></span>
-        <p>GitHub Actions で4ジョブを並列実行したときの CI 全体（Rust / PHP）。Rust はコンパイルが律速。</p>
+        <span class="big">4〜12<small> 分</small> / 45<small> 秒</small></span>
+        <p>GitHub Actions で4ジョブを並列実行したときの、CI の開始から完了まで（Rust を含む / PHP だけ）。Rust はコンパイルが律速。</p>
       </div>
       <div class="finding">
         <span class="big">10,680 / 11,607<small> 行</small></span>
@@ -323,18 +323,40 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       <div class="chart" id="c-passes"></div>
     </figure>
     <p>1行編集後のビルドは、ドメイン・ハンドラ・モデルのどれを変えても約5秒でした。1つのクレートなので、どこを変えても同じ範囲がインクリメンタルに再コンパイルされます。フィーチャーテストの実行は Rust が PHP の約5分の1でした。</p>
-    <p class="src">アプリと計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust"><code>apps/taskboard/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/php"><code>apps/taskboard/php/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/SPEC.md"><code>apps/taskboard/SPEC.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/CONTRACT.md"><code>apps/taskboard/CONTRACT.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_taskboard.py"><code>bench_taskboard.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard.json"><code>results/taskboard.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-time-passes.txt"><code>results/taskboard-time-passes.txt</code></a></p>
+    <h3>10クレートに分けると</h3>
+    <p>同じ Taskboard を、モデル・イベント・純粋関数の core、アクション・ジョブ・メールの domain、領域ごとのハンドラ5クレート、リスナーなどの10クレートに分けました。分割に必要な変更以外はコードを変えず、同じテストと lint が通ります。</p>
+    <figure>
+      <figcaption>
+        <span class="title">フレッシュビルドで各クレートがコンパイルされた時間帯</span>
+        <span class="sub"><code>cargo build --timings</code> より。全クレートが core に依存するので、core が終わるまでほかは始まりません。</span>
+      </figcaption>
+      <div class="legend"><span><i class="box" style="background:var(--rust)"></i>core（3,348行）</span><span><i class="box" style="background:var(--rust-single)"></i>ほかの9クレート（約7,500行）</span></div>
+      <div class="chart" id="c-split"></div>
+    </figure>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Rust（中央値）</th><th class="r">1クレート</th><th class="r">10クレート</th></tr></thead>
+      <tbody>
+        <tr><td>アプリのフレッシュビルド（dev / release）</td><td class="r">139.4 / 152.9 s</td><td class="r">146.8 / 187.3 s</td></tr>
+        <tr><td>ハンドラを1行編集後の build（末端クレート）</td><td class="r">5.01 s</td><td class="r"><b>1.83 s</b></td></tr>
+        <tr><td>純粋関数 / モデルを1行編集後の build（core）</td><td class="r">5.02 / 4.84 s</td><td class="r">6.36 / 7.14 s</td></tr>
+        <tr><td>core を編集後の check / clippy</td><td class="r">1.19 / 6.82 s</td><td class="r">4.04 / 13.08 s</td></tr>
+        <tr><td>編集後のテストビルド（単体 / フィーチャー）</td><td class="r">2.25 / 6.30 s</td><td class="r">1.67 / 8.43 s</td></tr>
+        <tr><td>ハンドラ編集 → 最初のレスポンス</td><td class="r">6.83 s</td><td class="r"><b>3.74 s</b></td></tr>
+      </tbody>
+    </table></div>
+    <p>フレッシュビルド143秒のうち127秒が core のコンパイルで、残りの9クレートは各2〜6秒で、core のあと約16秒で終わりました。重さは core に集中していて、分割してもフレッシュビルドは速くなりません。一方、末端のハンドラを編集したときの build は5.0秒から1.8秒に、レスポンスまでは6.8秒から3.7秒に縮みました。core を編集したときは下流の9クレートが再コンパイルされるので、遅くなります。</p>
+    <p class="src">アプリと計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust"><code>apps/taskboard/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/php"><code>apps/taskboard/php/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust-split"><code>apps/taskboard/rust-split/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/SPEC.md"><code>apps/taskboard/SPEC.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/CONTRACT.md"><code>apps/taskboard/CONTRACT.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_taskboard.py"><code>bench_taskboard.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard.json"><code>results/taskboard.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-time-passes.txt"><code>results/taskboard-time-passes.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-split.log"><code>results/taskboard-split.log</code></a></p>
   </section>
 
   <section id="ci">
     <h2>CI: GitHub Actions でジョブを並列実行</h2>
-    <p>各フレームワークのビルド・lint・単体テスト・フィーチャーテストを、4つの並列ジョブとして <code>ubuntu-latest</code> で実行しました。CI 全体の時間は、最も遅いジョブで決まります。キャッシュは、Rust が依存クレートの target/（<code>Swatinem/rust-cache</code>）、PHP が Composer のキャッシュです。</p>
+    <p>各フレームワークのビルド・lint・単体テスト・フィーチャーテストを、4つの並列ジョブとして <code>ubuntu-latest</code> で実行しました。CI の開始から完了までの時間は、最も遅いジョブで決まります。キャッシュは、Rust が依存クレートの target/（<code>Swatinem/rust-cache</code>）、PHP が Composer のダウンロードキャッシュです。</p>
     <figure>
       <figcaption>
-        <span class="title">CI 全体の時間（最も遅いジョブ、秒）</span>
-        <span class="sub">ジョブの時間から、ランナー割り当て待ちの「Set up job」を除いています。生成アプリは100リソースの複雑版。</span>
+        <span class="title">CI の開始から完了まで（実測、秒）</span>
+        <span class="sub">Rust を含むワークフローと、PHP のジョブだけのワークフロー。生成アプリは100リソースの複雑版。</span>
       </figcaption>
-      <div class="legend"><span><i class="box" style="background:var(--rust)"></i>Rust</span><span><i class="box" style="background:var(--php)"></i>PHP</span></div>
+      <div class="legend"><span><i class="box" style="background:var(--rust)"></i>Rust を含む</span><span><i class="box" style="background:var(--php)"></i>PHP だけ</span></div>
       <div class="chart" id="c-ci"></div>
       <details><summary>ジョブごとの時間を表で見る</summary>
         <div class="table-wrap"><table>
@@ -344,15 +366,19 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
             <tr><td>Rust</td><td>lint（fmt + clippy）</td><td class="r">122</td><td class="r">52</td><td class="r">300</td><td class="r">194</td></tr>
             <tr><td>Rust</td><td>単体テスト</td><td class="r">131</td><td class="r">82</td><td class="r">265</td><td class="r">332</td></tr>
             <tr><td>Rust</td><td>フィーチャーテスト</td><td class="r">203</td><td class="r">131</td><td class="r">400</td><td class="r">209</td></tr>
-            <tr><td>PHP</td><td>ビルド</td><td class="r">13</td><td class="r">11</td><td class="r">11</td><td class="r">15</td></tr>
-            <tr><td>PHP</td><td>lint（Pint + PHPStan）</td><td class="r">30</td><td class="r">43</td><td class="r">29</td><td class="r">26</td></tr>
-            <tr><td>PHP</td><td>単体テスト</td><td class="r">13</td><td class="r">15</td><td class="r">13</td><td class="r">14</td></tr>
-            <tr><td>PHP</td><td>フィーチャーテスト</td><td class="r">38</td><td class="r">38</td><td class="r">43</td><td class="r">44</td></tr>
+            <tr><td>Rust</td><td>全ジョブの合計</td><td class="r">1,104</td><td class="r">500</td><td class="r">1,662</td><td class="r">1,022</td></tr>
+            <tr><td>PHP だけ</td><td>ビルド</td><td class="r">13</td><td class="r">12</td><td class="r">14</td><td class="r">11</td></tr>
+            <tr><td>PHP だけ</td><td>lint（Pint + PHPStan）</td><td class="r">36</td><td class="r">39</td><td class="r">31</td><td class="r">20</td></tr>
+            <tr><td>PHP だけ</td><td>単体テスト</td><td class="r">18</td><td class="r">15</td><td class="r">14</td><td class="r">12</td></tr>
+            <tr><td>PHP だけ</td><td>フィーチャーテスト</td><td class="r">41</td><td class="r">33</td><td class="r">40</td><td class="r">37</td></tr>
+            <tr><td>PHP だけ</td><td>全ジョブの合計</td><td class="r">108</td><td class="r">99</td><td class="r">99</td><td class="r">80</td></tr>
           </tbody>
         </table></div>
+        <p class="note">ジョブの値は「Set up job」（ランナーの割り当て待ち）を除いたものです。全ジョブの合計はランナーを使った延べ時間で、GitHub の課金対象になる時間に近い値です。</p>
       </details>
     </figure>
-    <p>Rust で一番遅いのは、どの回も release ビルドかテストのためのコンパイルで、テストの実行そのものは数秒です。キャッシュがあると、生成アプリでは Rust の時間が約3分の1〜3分の2になりました。Taskboard ではキャッシュがあっても単体テストのジョブが速くなりません。rust-cache が保存するのは依存クレートだけで、重いアプリのクレートは毎回コンパイルし直すためです。単体テスト、フィーチャーテスト、clippy、release ビルドはそれぞれ別の設定でアプリをコンパイルするので、並列のジョブがそれぞれアプリ全体をコンパイルします。PHP はどのジョブも30〜45秒で、その大半はセットアップと Postgres の起動でした。</p>
+    <p>CI の開始から完了までは、Rust を含むと4〜12分、PHP だけなら約45秒でした。Rust で一番遅いのは、どの回も release ビルドかテストのためのコンパイルで、テストの実行そのものは数秒です。キャッシュがあると、生成アプリでは Rust の時間が約3分の1〜3分の2になりました。Taskboard ではキャッシュがあっても単体テストのジョブが速くなりません。rust-cache が保存するのは依存クレートだけで、重いアプリのクレートは毎回コンパイルし直すためです。単体テスト、フィーチャーテスト、clippy、release ビルドはそれぞれ別の設定でアプリをコンパイルするので、並列のジョブがそれぞれアプリ全体をコンパイルします。</p>
+    <p>PHP は Composer のキャッシュがあっても、依存のインストールが6〜7秒から2〜3秒になる程度でした。テストや静的解析そのものは1〜27秒で、残りは PHP のセットアップと Postgres の起動です。なお最初の計測では、キャッシュするパスの指定を誤っていて Composer のキャッシュが効いておらず、パスを直して PHP だけを測り直しました。</p>
     <p class="src">計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/.github/workflows/bench-ci.yml"><code>.github/workflows/bench-ci.yml</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/ci_timings.py"><code>ci_timings.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/ci.json"><code>results/ci.json</code></a></p>
   </section>
 
@@ -437,7 +463,8 @@ public function store(PostRequest $request): RedirectResponse
       <li><strong>フィーチャーテストは1バイナリにまとめる。</strong> 50リソースで、テストビルドが62秒から5秒、実行が14秒から2秒になりました。リソースが10個を超えたあたりから差が目立ちます。</li>
       <li><strong>編集中の確認は <code>cargo check</code>（rust-analyzer）で。</strong> 100リソースでも2秒、Taskboard で1.2秒です。</li>
       <li><strong>フレッシュビルドは、行数より型の関係で重くなる。</strong> 1万行の Taskboard が、3.5万行の生成アプリより3倍遅くなりました。インクリメンタルなビルドは5秒前後に収まるので、日々の開発で効くのはフレッシュビルドが走る場面、つまり CI、ブランチの切り替え、依存の更新です。</li>
-      <li><strong>CI は Rust のコンパイル時間で決まる。</strong> rust-cache が効くのは依存クレートだけです。アプリのクレートが重い場合は、クレートを分けて並列化することが候補になります。生成アプリでは、5〜10クレートでフレッシュビルドが半分以下になりました。</li>
+      <li><strong>CI は Rust のコンパイル時間で決まる。</strong> rust-cache が効くのは依存クレートだけです。PHP だけなら約45秒で終わります。</li>
+      <li><strong>クレート分割の効き方は、重さがどこにあるかで決まる。</strong> 独立したリソースを並べた生成アプリでは、5〜10クレートでフレッシュビルドが半分以下になりました。Taskboard では重さが core（モデル・イベント・純粋関数）に集中していて、分けてもフレッシュビルドは速くなりません。それでも、末端のハンドラの編集は5.0秒から1.8秒に縮みました。</li>
       <li><strong>PHP の速さは、ビルドがないことから来ている。</strong> その代わり、型の間違いは実行するまでわかりません。静的解析（PHPStan）を入れても、編集後は0.7秒、キャッシュなしでも2.3秒でした。</li>
       <li><strong>macOS の初回実行の検査で、再ビルドのたびに1〜2秒かかる。</strong> システム設定の「プライバシーとセキュリティ」→「デベロッパツール」にターミナルを追加すると、この検査を省けることがあります（今回は未検証）。</li>
     </ul>
@@ -563,6 +590,26 @@ function barChart(id, { groups, max, step, fmt, label }) {
   });
 }
 
+
+function ganttChart(id, { rows, max, step, label }) {
+  const el = document.getElementById(id);
+  const W = 640, barH = 14, gap = 4, m = { t: 6, r: 56, b: 26, l: 104 };
+  const ih = rows.length * (barH + gap) - gap, H = m.t + ih + m.b, iw = W - m.l - m.r;
+  const px = (v) => m.l + (v / max) * iw;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">`;
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    s += `<line x1="${px(v)}" x2="${px(v)}" y1="${m.t}" y2="${m.t + ih}" stroke="var(--grid)" stroke-width="1"/>`;
+    s += `<text x="${px(v)}" y="${H - 8}" text-anchor="middle">${v}s</text>`;
+  }
+  rows.forEach((r, i) => {
+    const y = m.t + i * (barH + gap), x = px(r.start), w = Math.max(px(r.start + r.dur) - x, 2);
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${barH}" rx="3" fill="var(${r.color})"><title>${r.name}: ${r.start.toFixed(1)}s から ${r.dur.toFixed(1)}s</title></rect>`;
+    s += `<text class="cat" x="${m.l - 8}" y="${y + barH - 3}" text-anchor="end">${r.name}</text>`;
+    s += `<text class="lbl" x="${x + w + 5}" y="${y + barH - 3}">${r.dur.toFixed(1)}s</text>`;
+  });
+  el.innerHTML = s + `</svg>`;
+}
+
 const RES = [0, 10, 25, 50, 100];
 const resChart = (id, opts) => lineChart(id, { xs: RES, xMax: 100, xLabel: 'リソース数', unitLabel: (x) => `${x} リソース`, ...opts });
 
@@ -627,13 +674,28 @@ barChart('c-passes', {
     ] },
   ],
 });
+ganttChart('c-split', {
+  label: 'クレートごとのコンパイル時間帯', max: 150, step: 30,
+  rows: [
+    { name: 'core', start: 0.5, dur: 126.9, color: '--rust' },
+    { name: 'domain', start: 124.4, dur: 4.5, color: '--rust-single' },
+    { name: 'http', start: 124.4, dur: 2.6, color: '--rust-single' },
+    { name: 'account', start: 128.4, dur: 3.5, color: '--rust-single' },
+    { name: 'projects', start: 128.4, dur: 5.0, color: '--rust-single' },
+    { name: 'organizations', start: 132.8, dur: 4.6, color: '--rust-single' },
+    { name: 'tasks', start: 132.8, dur: 5.5, color: '--rust-single' },
+    { name: 'api', start: 137.7, dur: 3.0, color: '--rust-single' },
+    { name: 'listeners', start: 137.7, dur: 2.5, color: '--rust-single' },
+    { name: 'アプリ本体', start: 140.4, dur: 3.1, color: '--rust-single' },
+  ],
+});
 barChart('c-ci', {
-  label: 'CI 全体の時間', max: 700, step: 100, fmt: (v) => `${v}s`,
+  label: 'CI の開始から完了まで', max: 720, step: 120, fmt: (v) => `${v}s`,
   groups: [
-    { name: '生成・キャッシュなし', bars: [{ tip: 'Rust', color: '--rust', value: 648 }, { tip: 'PHP', color: '--php', value: 38 }] },
-    { name: '生成・キャッシュあり', bars: [{ tip: 'Rust', color: '--rust', value: 235 }, { tip: 'PHP', color: '--php', value: 43 }] },
-    { name: 'Taskboard・キャッシュなし', bars: [{ tip: 'Rust', color: '--rust', value: 697 }, { tip: 'PHP', color: '--php', value: 43 }] },
-    { name: 'Taskboard・キャッシュあり', bars: [{ tip: 'Rust', color: '--rust', value: 332 }, { tip: 'PHP', color: '--php', value: 44 }] },
+    { name: '生成・キャッシュなし', bars: [{ tip: 'Rust を含む', color: '--rust', value: 654 }, { tip: 'PHP だけ', color: '--php', value: 45 }] },
+    { name: '生成・キャッシュあり', bars: [{ tip: 'Rust を含む', color: '--rust', value: 242 }, { tip: 'PHP だけ', color: '--php', value: 45 }] },
+    { name: 'Taskboard・キャッシュなし', bars: [{ tip: 'Rust を含む', color: '--rust', value: 702 }, { tip: 'PHP だけ', color: '--php', value: 46 }] },
+    { name: 'Taskboard・キャッシュあり', bars: [{ tip: 'Rust を含む', color: '--rust', value: 338 }, { tip: 'PHP だけ', color: '--php', value: 44 }] },
   ],
 });
 </script>

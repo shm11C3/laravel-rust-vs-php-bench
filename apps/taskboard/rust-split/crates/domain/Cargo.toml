@@ -1,0 +1,16 @@
+[package]
+name = "taskboard-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+laravel-rust.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+taskboard-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

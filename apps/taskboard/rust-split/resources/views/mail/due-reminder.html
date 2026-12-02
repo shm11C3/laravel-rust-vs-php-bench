@@ -1,0 +1,9 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ task_key }} is due tomorrow</h1>
+    <p><strong>{{ task_title }}</strong> is due on {{ due_on|date("%A, %B %-d, %Y") }}.</p>
+
+    {{ mail.button("View task", task_url) }}
+{% endblock %}

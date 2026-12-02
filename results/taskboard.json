@@ -117,5 +117,144 @@
       0.088,
       0.088
     ]
+  },
+  "rust-split": {
+    "cold_build": 181.14507795800455,
+    "fresh_build": [
+      146.76230470801238,
+      150.43140779196983,
+      144.85026758298045
+    ],
+    "incr_build_domain": [
+      6.829621749988291,
+      6.517141166026704,
+      6.229527249990497,
+      6.276653667038772,
+      6.356648415967356
+    ],
+    "incr_build_handler": [
+      1.8307529999874532,
+      1.8458564589964226,
+      1.8483180420007557,
+      1.8042863750015385,
+      1.8271220839815214
+    ],
+    "incr_build_model": [
+      7.046913583995774,
+      7.142257041996345,
+      7.097813208005391,
+      7.203013833030127,
+      7.200359582959209
+    ],
+    "incr_check": [
+      4.217984208022244,
+      4.043267582950648,
+      3.90368812502129,
+      3.9042730840155855,
+      4.238732791971415
+    ],
+    "incr_clippy": [
+      13.559524000040255,
+      13.079286958032753,
+      12.896948707988486
+    ],
+    "incr_unit_test_build": [
+      2.0725091659696773,
+      1.665888959018048,
+      1.663448708015494
+    ],
+    "incr_feature_test_build": [
+      9.494091667002067,
+      7.89766029198654,
+      8.428821500041522
+    ],
+    "unit_test_run": [
+      0.2394066249835305,
+      0.211130958981812
+    ],
+    "unit_tests_passed": 137,
+    "feature_test_run": [
+      3.154386957990937,
+      2.9994714580243453
+    ],
+    "feature_tests_passed": 430,
+    "edit_to_response": [
+      3.787460000021383,
+      3.73186695901677,
+      3.741337375016883
+    ],
+    "binary_bytes": 203414880,
+    "release_fresh_build": [
+      187.08404083299683,
+      187.455883208022
+    ],
+    "fresh_build_units": [
+      {
+        "name": "taskboard-core",
+        "target": "",
+        "start": 0.46,
+        "duration": 126.9
+      },
+      {
+        "name": "taskboard-domain",
+        "target": "",
+        "start": 124.4,
+        "duration": 4.5
+      },
+      {
+        "name": "taskboard-http",
+        "target": "",
+        "start": 124.4,
+        "duration": 2.58
+      },
+      {
+        "name": "taskboard-account",
+        "target": "",
+        "start": 128.42,
+        "duration": 3.47
+      },
+      {
+        "name": "taskboard-projects",
+        "target": "",
+        "start": 128.42,
+        "duration": 5.05
+      },
+      {
+        "name": "taskboard-organizations",
+        "target": "",
+        "start": 132.8,
+        "duration": 4.64
+      },
+      {
+        "name": "taskboard-tasks",
+        "target": "",
+        "start": 132.8,
+        "duration": 5.51
+      },
+      {
+        "name": "taskboard-api",
+        "target": "",
+        "start": 137.7,
+        "duration": 2.98
+      },
+      {
+        "name": "taskboard-listeners",
+        "target": "",
+        "start": 137.7,
+        "duration": 2.49
+      },
+      {
+        "name": "taskboard-split",
+        "target": "",
+        "start": 140.44,
+        "duration": 1.83
+      },
+      {
+        "name": "taskboard-split",
+        "target": "taskboard-split \"bin\"",
+        "start": 142.27,
+        "duration": 1.33
+      }
+    ]
   }
 }

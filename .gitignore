@@ -11,3 +11,6 @@ __pycache__/
 /apps/taskboard/php/vendor
 /apps/taskboard/php/node_modules
 /apps/taskboard/php/.env
+/apps/taskboard/rust-split/target
+/apps/taskboard/rust-split/node_modules
+/apps/taskboard/rust-split/.env
