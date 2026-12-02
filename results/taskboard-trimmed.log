@@ -1,0 +1,17 @@
+[rust-trimmed taskboard]
+  cold_build (with dependencies): 46.68s
+  fresh_build: median 18.51s  ['18.51', '18.61', '18.46']
+  incr_build_domain: median 2.74s  ['2.72', '2.82', '2.74', '2.74', '2.76']
+  incr_build_handler: median 2.76s  ['2.76', '2.74', '2.74', '2.76', '2.79']
+  incr_build_model: median 2.77s  ['2.72', '2.79', '2.81', '2.77', '2.76']
+  incr_check: median 1.19s  ['1.19', '1.20', '1.19', '1.19', '1.18']
+  incr_clippy: median 2.43s  ['2.41', '2.43', '2.43']
+  incr_unit_test_build: median 2.10s  ['2.10', '2.10', '2.06']
+  incr_feature_test_build: median 4.11s  ['4.39', '4.11', '4.03']
+  unit_test_run: ['0.23', '0.21'] (137 tests)
+  feature_test_run: ['2.90', '2.88'] (430 tests)
+  edit_to_response: median 4.63s
+  release_fresh_build: ['40.31', '40.08']
+    taskboard-trimmed: start 0.8s, 17.9s
+    taskboard-trimmed taskboard-trimmed "bin": start 18.6s, 1.1s
+done

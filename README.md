@@ -269,11 +269,36 @@ core クレートだけをゼロからコンパイルし、rustc の `-Z self-pr
 - **重さを作っているのは関連の組み合わせです。** モデルの数や関連の数そのものではありません。`has_many`（親から子への逆向きの関連）で型が循環しているところに `belongs_to_many`（中間テーブル経由の多対多）が加わると、その数に対して急に増えます。どちらか片方だけなら2秒以下です。
 - **判定結果が再利用されていません。** マクロが生成する関数の多くは型引数を持ちます（`impl Borrow<Model>` や `P: __Has<…>`）。そのため、自動トレイト（`Send` など）の証明と、中間テーブルの型の正規化が使い回されず、関数ごとに関連グラフ全体をたどり直していると考えられます。
 - **生成した100リソースの複雑版が速かった理由も、これで説明できます。** あちらは各モデルが `User` にしか関連を持たず、循環も多対多もありませんでした。
-- **対策の候補です（実アプリでは未検証）。**
-  - 多対多をモデルのフィールドにせず、中間テーブルのモデルを通したクエリで書く
-  - 逆向きの `has_many` を、実際に使うものだけに絞る
+- **対策:** 多対多をモデルのフィールドにせず、中間テーブルへのクエリで書くと、フレッシュビルドが139秒から18.5秒になりました（次の節）。
+- **フレームワーク側の改善余地:** モデル間のつながりがこの形になるのは、アプリとしてごく普通です。そのため、フレームワーク（laravel-rust）側で改善する余地も大きいと考えられます。
 
-  モデル間のつながりがこの形になるのはアプリとしてごく普通なので、フレームワーク（laravel-rust）側で改善する余地も大きいと考えられます。
+#### 対策を当てた結果: 多対多を中間テーブル経由のクエリにする
+
+[`apps/taskboard/rust-trimmed`](apps/taskboard/rust-trimmed) は、1クレート版から4つの `belongs_to_many` を外したものです。
+
+- `Organization.members` と `Project.members` は使われていなかったので、削除しました。
+- `Task.labels` と `Label.tasks` は、中間テーブル `task_labels` へのクエリ（`TaskLabel::attach`、`label_ids`、`LabelRef::of_tasks` など）に置き換えました。
+- `has_many` と `belongs_to` は残しています。
+- 同じテスト（単体137件、フィーチャー430件）と lint が通ります。本体は109行増えました（10,680行から10,789行）。
+
+| Rust（中央値） | 元の版 | 多対多を置き換えた版 |
+|---|---:|---:|
+| 依存クレートを含むコールドビルド | 166.6 s | 46.7 s |
+| アプリのフレッシュビルド（dev / release） | 139.4 / 152.9 s | **18.5 / 40.2 s** |
+| 1行編集後の `build`（ドメイン / ハンドラ / モデル） | 5.0 / 5.0 / 4.8 s | 2.7 / 2.8 / 2.8 s |
+| 編集後の `check` / `clippy` | 1.19 / 6.82 s | 1.19 / 2.43 s |
+| 編集後のテストビルド（単体 / フィーチャー） | 2.25 / 6.30 s | 2.10 / 4.11 s |
+| テストの実行（単体 / フィーチャー） | 0.22 / 2.86 s | 0.22 / 2.89 s |
+| 編集 → 最初のレスポンス | 6.83 s | 4.63 s |
+| CI の開始〜完了（キャッシュなし / あり） | 702 / 338 s | 509 / 203 s |
+| CI の全ジョブの合計（キャッシュなし / あり） | 1,662 / 1,022 s | 894 / 493 s |
+
+- **フレッシュビルドは約7.5分の1になりました（139秒から18.5秒）。** 1万行で18.5秒というのは、生成した複雑版（約3.5万行で46秒）と同じくらいの、行数に見合った速さです。
+- **ふだんの編集も速くなりました。** 1行編集後の build は約半分に、clippy は約3分の1になりました。
+- **CI のキャッシュなしの回で残っている時間の大半は、依存クレート（約400個）の release ビルドです。** キャッシュありの回では、アプリ自身のコンパイルが短くなった分がそのまま効き、5.6分から3.4分になりました。
+- **多対多のリレーションのフィールド4つが、フレッシュビルドの時間の約87%を占めていました。** コードの書き方としては「中間テーブルを直接クエリする」に変わり、呼び出し側は少し長くなります。
+
+生データは [`results/taskboard.json`](results/taskboard.json) の `rust-trimmed`、[`results/taskboard-trimmed.log`](results/taskboard-trimmed.log)、[`results/ci.json`](results/ci.json) にあります。
 
 ### CI（GitHub Actions、ジョブを並列実行）
 
@@ -383,6 +408,7 @@ core クレートだけをゼロからコンパイルし、rustc の `-Z self-pr
 | `bench_complex.py` | 複雑なワークロードの Rust と PHP の計測 |
 | `apps/taskboard/` | 実アプリ Taskboard（仕様、契約、Rust 版、PHP 版、差分の記録） |
 | `apps/taskboard/rust-split/` | Taskboard の Rust 版を10クレートに分けたワークスペース |
+| `apps/taskboard/rust-trimmed/` | Taskboard の Rust 版から多対多の4リレーションを外し、中間テーブルへのクエリに置き換えた版 |
 | `experiments/relation-graph/` | Taskboard のモデルの関連だけを写したクレートで、コンパイル時間の原因を切り分ける実験 |
 | `bench_taskboard.py` | Taskboard の Rust（1クレート・分割版）と PHP の計測 |
 | `.github/workflows/bench-ci.yml`, `ci_timings.py` | CI（並列ジョブ）での計測と、ジョブ時間の集計 |
@@ -414,7 +440,7 @@ python3 bench_complex.py rust-app /tmp/complex results/complex.json 25 50 100
 ```
 
 ```bash
-python3 bench_taskboard.py /tmp/taskboard results/taskboard.json rust rust-split php
+python3 bench_taskboard.py /tmp/taskboard results/taskboard.json rust rust-trimmed rust-split php
 ```
 
 `setup.sh` は次の準備をします。

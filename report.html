@@ -130,8 +130,8 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
         <p>50リソースの編集後テストビルド。リソースごとのテストファイル（52バイナリ）を1バイナリにまとめた場合。</p>
       </div>
       <div class="finding">
-        <span class="big">139<small> 秒</small> / 5<small> 秒</small></span>
-        <p>Taskboard（Rust 1万行）のフレッシュビルドと、1行編集後のビルド。大半は型チェックと借用チェック。</p>
+        <span class="big">139<small> 秒</small> → 18.5<small> 秒</small></span>
+        <p>Taskboard（Rust 1万行）のフレッシュビルド。原因はモデルの関連の循環と多対多で、多対多4つを中間テーブルへのクエリにすると7.5分の1に。</p>
       </div>
       <div class="finding">
         <span class="big">2.9<small> 秒</small> / 14.9<small> 秒</small></span>
@@ -362,8 +362,32 @@ ul.points { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: colu
       </figcaption>
       <div class="chart" id="c-relations"></div>
     </figure>
-    <p>モデルの数や関連の数そのものではなく、逆向きの <code>has_many</code> で型が循環しているところに多対多が加わると、その数に対して急に増えます。マクロが生成する関数の多くは型引数を持つので、判定の結果が使い回されず、関数ごとに関連グラフ全体をたどり直していると考えられます。生成した100リソースの複雑版が速かったのは、各モデルが <code>User</code> にしか関連を持たず、循環も多対多もなかったためです。対策の候補は、多対多を中間テーブルのモデルを通したクエリで書くことと、逆向きの <code>has_many</code> を使うものだけに絞ることです（実アプリでは未検証）。</p>
-    <p class="src">実験: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/experiments/relation-graph"><code>experiments/relation-graph/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-core-self-profile.txt"><code>results/taskboard-core-self-profile.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/relation-graph.txt"><code>results/relation-graph.txt</code></a></p>
+    <p>モデルの数や関連の数そのものではなく、逆向きの <code>has_many</code> で型が循環しているところに多対多が加わると、その数に対して急に増えます。マクロが生成する関数の多くは型引数を持つので、判定の結果が使い回されず、関数ごとに関連グラフ全体をたどり直していると考えられます。生成した100リソースの複雑版が速かったのは、各モデルが <code>User</code> にしか関連を持たず、循環も多対多もなかったためです。</p>
+    <h3>対策: 多対多を中間テーブルへのクエリにする</h3>
+    <p>1クレート版から4つの <code>belongs_to_many</code> を外しました。使われていなかった2つは削除し、タスクとラベルの多対多は中間テーブル <code>task_labels</code> へのクエリに置き換えています。<code>has_many</code> と <code>belongs_to</code> は残し、同じテストと lint が通ります。本体は109行増えました。</p>
+    <figure>
+      <figcaption>
+        <span class="title">多対多を置き換える前と後（秒）</span>
+        <span class="sub">ローカル（Apple M4）のビルドと、GitHub Actions の開始〜完了。</span>
+      </figcaption>
+      <div class="legend"><span><i class="box" style="background:var(--rust)"></i>元の版</span><span><i class="box" style="background:var(--rust-single)"></i>多対多を置き換えた版</span></div>
+      <div class="chart" id="c-trimmed"></div>
+    </figure>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Rust（中央値）</th><th class="r">元の版</th><th class="r">置き換えた版</th></tr></thead>
+      <tbody>
+        <tr><td>依存クレートを含むコールドビルド</td><td class="r">166.6 s</td><td class="r">46.7 s</td></tr>
+        <tr><td>アプリのフレッシュビルド（dev / release）</td><td class="r">139.4 / 152.9 s</td><td class="r"><b>18.5 / 40.2 s</b></td></tr>
+        <tr><td>1行編集後の build（ドメイン / ハンドラ / モデル）</td><td class="r">5.0 / 5.0 / 4.8 s</td><td class="r">2.7 / 2.8 / 2.8 s</td></tr>
+        <tr><td>編集後の check / clippy</td><td class="r">1.19 / 6.82 s</td><td class="r">1.19 / 2.43 s</td></tr>
+        <tr><td>編集後のテストビルド（単体 / フィーチャー）</td><td class="r">2.25 / 6.30 s</td><td class="r">2.10 / 4.11 s</td></tr>
+        <tr><td>編集 → 最初のレスポンス</td><td class="r">6.83 s</td><td class="r">4.63 s</td></tr>
+        <tr><td>CI の開始〜完了（キャッシュなし / あり）</td><td class="r">702 / 338 s</td><td class="r">509 / 203 s</td></tr>
+        <tr><td>CI の全ジョブの合計（キャッシュなし / あり）</td><td class="r">1,662 / 1,022 s</td><td class="r">894 / 493 s</td></tr>
+      </tbody>
+    </table></div>
+    <p>フレッシュビルドは139秒から18.5秒になり、約7.5分の1です。生成した複雑版（約3.5万行で46秒）と比べても、行数に見合った速さになりました。1行編集後の build は約半分、clippy は約3分の1です。CI のキャッシュなしの回で残る時間の大半は、依存クレート（約400個）の release ビルドです。多対多のリレーションのフィールド4つが、フレッシュビルドの約87%を占めていたことになります。</p>
+    <p class="src">実験: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/experiments/relation-graph"><code>experiments/relation-graph/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust-trimmed"><code>apps/taskboard/rust-trimmed/</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-core-self-profile.txt"><code>results/taskboard-core-self-profile.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/relation-graph.txt"><code>results/relation-graph.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-trimmed.log"><code>results/taskboard-trimmed.log</code></a></p>
     <p class="src">アプリと計測: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust"><code>apps/taskboard/rust/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/php"><code>apps/taskboard/php/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/tree/main/apps/taskboard/rust-split"><code>apps/taskboard/rust-split/</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/SPEC.md"><code>apps/taskboard/SPEC.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/apps/taskboard/CONTRACT.md"><code>apps/taskboard/CONTRACT.md</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/bench_taskboard.py"><code>bench_taskboard.py</code></a><br>生データ: <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard.json"><code>results/taskboard.json</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-time-passes.txt"><code>results/taskboard-time-passes.txt</code></a> · <a href="https://github.com/shm11c3/laravel-rust-vs-php-bench/blob/main/results/taskboard-split.log"><code>results/taskboard-split.log</code></a></p>
   </section>
 
@@ -481,7 +505,7 @@ public function store(PostRequest $request): RedirectResponse
     <ul class="points">
       <li><strong>フィーチャーテストは1バイナリにまとめる。</strong> 50リソースで、テストビルドが62秒から5秒、実行が14秒から2秒になりました。リソースが10個を超えたあたりから差が目立ちます。</li>
       <li><strong>編集中の確認は <code>cargo check</code>（rust-analyzer）で。</strong> 100リソースでも2秒、Taskboard で1.2秒です。</li>
-      <li><strong>モデルの関連の循環と多対多が、コンパイルを重くする。</strong> 関連だけを写した28モデルのクレートでも、<code>cargo check</code> に43秒かかりました。多対多を外すと1.9秒です。モデルの設計がビルド時間に直接効きます。</li>
+      <li><strong>モデルの関連の循環と多対多が、コンパイルを重くする。</strong> 関連だけを写した28モデルのクレートでも、<code>cargo check</code> に43秒かかりました。実アプリで多対多4つを中間テーブルへのクエリに置き換えると、フレッシュビルドが139秒から18.5秒、CI がキャッシュありで5.6分から3.4分になりました。モデルの設計がビルド時間に直接効きます。</li>
       <li><strong>フレッシュビルドは、行数より型の関係で重くなる。</strong> 1万行の Taskboard が、3.5万行の生成アプリより3倍遅くなりました。インクリメンタルなビルドは5秒前後に収まるので、日々の開発で効くのはフレッシュビルドが走る場面、つまり CI、ブランチの切り替え、依存の更新です。</li>
       <li><strong>CI は Rust のコンパイル時間で決まる。</strong> rust-cache が効くのは依存クレートだけです。PHP だけなら約45秒で終わります。</li>
       <li><strong>クレート分割の効き方は、重さがどこにあるかで決まる。</strong> 独立したリソースを並べた生成アプリでは、5〜10クレートでフレッシュビルドが半分以下になりました。Taskboard では重さが core のモデルに集中していて、分けてもフレッシュビルドは速くなりません。それでも、末端のハンドラの編集は5.0秒から1.8秒に縮みました。</li>
@@ -722,6 +746,15 @@ barChart('c-relations', {
       { name: '循環 + 多対多 3', tip: 'has_many の循環 + belongs_to_many 3個', color: '--rust', value: 24.9 },
       { name: '実物どおり（多対多 4）', tip: 'has_many の循環 + belongs_to_many 4個', color: '--rust', value: 42.9 },
     ] },
+  ],
+});
+barChart('c-trimmed', {
+  label: '多対多を置き換える前と後', max: 720, step: 120, fmt: (v) => `${v.toFixed(v < 100 ? 1 : 0)}s`,
+  groups: [
+    { name: 'フレッシュビルド（dev）', bars: [{ tip: '元の版', color: '--rust', value: 139.4 }, { tip: '置き換えた版', color: '--rust-single', value: 18.5 }] },
+    { name: 'フレッシュビルド（release）', bars: [{ tip: '元の版', color: '--rust', value: 152.9 }, { tip: '置き換えた版', color: '--rust-single', value: 40.2 }] },
+    { name: 'CI・キャッシュなし', bars: [{ tip: '元の版', color: '--rust', value: 702 }, { tip: '置き換えた版', color: '--rust-single', value: 509 }] },
+    { name: 'CI・キャッシュあり', bars: [{ tip: '元の版', color: '--rust', value: 338 }, { tip: '置き換えた版', color: '--rust-single', value: 203 }] },
   ],
 });
 barChart('c-ci', {

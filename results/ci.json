@@ -990,5 +990,147 @@
         "steps": {}
       }
     }
+  },
+  "taskboard-trimmed-cold": {
+    "run_id": 46876956946,
+    "jobs": {
+      "rust-unit": {
+        "conclusion": "success",
+        "seconds": 127.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 9.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 1.0,
+          "Unit tests": 104.0,
+          "Post Run Swatinem/rust-cache@v2": 8.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-feature": {
+        "conclusion": "success",
+        "seconds": 171.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 8.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 1.0,
+          "Start Postgres": 12.0,
+          "Feature tests": 136.0,
+          "Post Run Swatinem/rust-cache@v2": 9.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-lint": {
+        "conclusion": "success",
+        "seconds": 95.0,
+        "steps": {
+          "Set up job": 2.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 8.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 2.0,
+          "Lint": 70.0,
+          "Post Run Swatinem/rust-cache@v2": 8.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-build": {
+        "conclusion": "success",
+        "seconds": 505.0,
+        "steps": {
+          "Set up job": 0.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 10.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 0.0,
+          "Build": 482.0,
+          "Post Run Swatinem/rust-cache@v2": 9.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-${{ matrix.task }}": {
+        "conclusion": "skipped",
+        "seconds": 0.0,
+        "steps": {}
+      }
+    }
+  },
+  "taskboard-trimmed-warm": {
+    "run_id": 46878417710,
+    "jobs": {
+      "rust-build": {
+        "conclusion": "success",
+        "seconds": 139.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 8.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 6.0,
+          "Build": 120.0,
+          "Post Run Swatinem/rust-cache@v2": 1.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-lint": {
+        "conclusion": "success",
+        "seconds": 38.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 11.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 2.0,
+          "Lint": 21.0,
+          "Post Run Swatinem/rust-cache@v2": 0.0,
+          "Post Run actions/checkout@v4": 1.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-feature": {
+        "conclusion": "success",
+        "seconds": 198.0,
+        "steps": {
+          "Set up job": 1.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 9.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 0.0,
+          "Start Postgres": 8.0,
+          "Feature tests": 167.0,
+          "Post Run Swatinem/rust-cache@v2": 10.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "rust-unit": {
+        "conclusion": "success",
+        "seconds": 123.0,
+        "steps": {
+          "Set up job": 2.0,
+          "Run actions/checkout@v4": 1.0,
+          "Run dtolnay/rust-toolchain@stable": 8.0,
+          "Configure app": 0.0,
+          "Run Swatinem/rust-cache@v2": 2.0,
+          "Unit tests": 99.0,
+          "Post Run Swatinem/rust-cache@v2": 9.0,
+          "Post Run actions/checkout@v4": 0.0,
+          "Complete job": 0.0
+        }
+      },
+      "php-${{ matrix.task }}": {
+        "conclusion": "skipped",
+        "seconds": -1.0,
+        "steps": {}
+      }
+    }
   }
 }
