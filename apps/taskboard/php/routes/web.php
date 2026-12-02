@@ -1,0 +1,73 @@
+<?php
+
+use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\ChecklistItemController;
+use App\Http\Controllers\ColumnController;
+use App\Http\Controllers\ColumnPositionController;
+use App\Http\Controllers\CommentController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InvitationAcceptanceController;
+use App\Http\Controllers\InvitationController;
+use App\Http\Controllers\LabelController;
+use App\Http\Controllers\MembershipController;
+use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\ProjectArchiveController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectMemberController;
+use App\Http\Controllers\SubtaskController;
+use App\Http\Controllers\TaskAssignmentController;
+use App\Http\Controllers\TaskCompletionController;
+use App\Http\Controllers\TaskController;
+use App\Http\Controllers\TaskLabelController;
+use App\Http\Controllers\TaskMoveController;
+use App\Http\Controllers\TaskWatcherController;
+use App\Http\Controllers\TimeEntryController;
+use Illuminate\Support\Facades\Route;
+
+Route::redirect('/', '/dashboard');
+
+Route::middleware('guest')->group(function () {
+    Route::get('login', [AuthenticatedSessionController::class, 'create'])->name('login');
+    Route::post('login', [AuthenticatedSessionController::class, 'store']);
+    Route::get('register', [RegisteredUserController::class, 'create'])->name('register');
+    Route::post('register', [RegisteredUserController::class, 'store']);
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    Route::resource('organizations', OrganizationController::class);
+    Route::resource('organizations.memberships', MembershipController::class)->shallow()->only(['index', 'update', 'destroy']);
+    Route::resource('organizations.invitations', InvitationController::class)->shallow()->only(['index', 'store', 'destroy']);
+    Route::get('invitations/{invitation:token}', [InvitationController::class, 'show'])->name('invitations.show');
+    Route::post('invitation-acceptances', [InvitationAcceptanceController::class, 'store'])->name('invitation-acceptances.store');
+
+    Route::resource('organizations.projects', ProjectController::class)->shallow();
+    Route::post('projects/{project}/archive', [ProjectArchiveController::class, 'store'])->name('projects.archive.store');
+    Route::delete('projects/{project}/archive', [ProjectArchiveController::class, 'destroy'])->name('projects.archive.destroy');
+    Route::resource('projects.members', ProjectMemberController::class)->only(['index', 'store']);
+    Route::delete('project-members/{project_member}', [ProjectMemberController::class, 'destroy'])->name('project-members.destroy');
+
+    Route::resource('projects.columns', ColumnController::class)->shallow()->only(['store', 'update', 'destroy']);
+    Route::put('columns/{column}/position', [ColumnPositionController::class, 'update'])->name('columns.position.update');
+    Route::resource('projects.labels', LabelController::class)->shallow()->only(['index', 'store', 'update', 'destroy']);
+
+    Route::resource('projects.tasks', TaskController::class)->shallow();
+    Route::post('tasks/{task}/move', [TaskMoveController::class, 'store'])->name('tasks.move.store');
+    Route::put('tasks/{task}/assignment', [TaskAssignmentController::class, 'update'])->name('tasks.assignment.update');
+    Route::post('tasks/{task}/completion', [TaskCompletionController::class, 'store'])->name('tasks.completion.store');
+    Route::delete('tasks/{task}/completion', [TaskCompletionController::class, 'destroy'])->name('tasks.completion.destroy');
+    Route::resource('tasks.subtasks', SubtaskController::class)->only(['store']);
+    Route::resource('tasks.checklist-items', ChecklistItemController::class)->shallow()->only(['store', 'update', 'destroy']);
+    Route::put('tasks/{task}/labels', [TaskLabelController::class, 'update'])->name('tasks.labels.update');
+
+    Route::resource('tasks.comments', CommentController::class)->shallow()->only(['store', 'update', 'destroy']);
+    Route::resource('tasks.attachments', AttachmentController::class)->shallow()->only(['store', 'show', 'destroy']);
+    Route::resource('tasks.time-entries', TimeEntryController::class)->shallow()->only(['index', 'store', 'destroy']);
+    Route::post('tasks/{task}/watcher', [TaskWatcherController::class, 'store'])->name('tasks.watcher.store');
+    Route::delete('tasks/{task}/watcher', [TaskWatcherController::class, 'destroy'])->name('tasks.watcher.destroy');
+});
