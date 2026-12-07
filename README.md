@@ -316,7 +316,7 @@ core クレートだけをゼロからコンパイルし、rustc の `-Z self-pr
 
 #### フレームワークのコードで確かめた原因
 
-laravel-rust 0.1.4 のソース（`laravel-rust-database` の `src/model/loaded.rs` と `src/model/join_row.rs`）を読み、書き換えて確かめました。この現象は [laravel/rust-framework#545](https://github.com/laravel/rust-framework/issues/545) として報告しています。
+laravel-rust 0.1.4 のソース（`laravel-rust-database` の `src/model/loaded.rs` と `src/model/join_row.rs`）を読み、書き換えて確かめました。この現象は [laravel/rust-framework#545](https://github.com/laravel/rust-framework/issues/545) として報告しました（リポジトリの Issues はその後無効化され、現在は閲覧できません）。修正は [laravel/rust-framework#552](https://github.com/laravel/rust-framework/pull/552) としてマージされ、0.1.5 に入っています。リリース版での計測は、下の「修正が入ったリリース版での再計測」にあります。
 
 **関連の型が持つフィールド**
 
@@ -396,6 +396,43 @@ impl<N: Send + Sync + 'static> JoinItem<N> for () {
 - **フレームワークが4つの多対多の宣言から生成するコードが、フレッシュビルドの約87%を占めていたことになります。** 回避策の側では、呼び出し側のコードが少し長くなります。
 
 生データは [`results/taskboard.json`](results/taskboard.json) の `rust-trimmed`、[`results/taskboard-trimmed.log`](results/taskboard-trimmed.log)、[`results/ci.json`](results/ci.json) にあります。
+
+#### 修正が入ったリリース版での再計測（0.1.5・0.1.6）
+
+この問題は、フレームワーク側の2つの Pull Request で直されました。
+
+- [laravel/rust-framework#552](https://github.com/laravel/rust-framework/pull/552)（0.1.5）: 多対多の射影の正規化で `Send + Sync` の証明が入れ子になる問題の修正
+- [laravel/rust-framework#688](https://github.com/laravel/rust-framework/pull/688)（0.1.6）: `belongs_to` / `has_many` だけでも、モデルの `Send + Sync` の証明が関連グラフをたどる問題の修正
+
+Taskboard の1クレート版（[`apps/taskboard/rust`](apps/taskboard/rust)）を、コードは変えずに `Cargo.lock` の laravel-rust だけを 0.1.5 と 0.1.6 に上げて測り直しました。
+
+- 条件（rustc 1.99.1、sccache 無効、専用の build-dir）と、コマンド・繰り返しの回数は、上の計測と同じです。
+- 計測日が違うので、対照として 0.1.4 も同じ日に測り直しました。
+- リポジトリの `Cargo.lock` は 0.1.4 のままです。バージョンを上げるのは、計測用のコピーだけです。
+
+| Rust（中央値） | 0.1.4（対照） | 0.1.5 | 0.1.6 |
+|---|---:|---:|---:|
+| 依存クレートを含むコールドビルド | 179.5 s | 56.1 s | 60.3 s |
+| アプリのフレッシュビルド（dev） | 150.6 s | 20.9 s | **20.1 s** |
+| アプリのフレッシュビルド（release） | – | 47.1 s | 42.1 s |
+| 1行編集後の `build`（ドメイン / ハンドラ / モデル） | 5.8 / 5.6 / 5.4 s | 3.1 / 3.3 / 3.0 s | 3.1 / 3.3 / 3.0 s |
+| 編集後の `check` | 1.39 s | 1.37 s | 1.24 s |
+| 編集後の `clippy` | 7.55 s | 2.68 s | 2.56 s |
+| 編集後のテストビルド（単体 / フィーチャー） | 2.30 / 6.95 s | 2.27 / 5.48 s | 2.27 / 4.34 s |
+| 単体テストの実行 | 0.24 s（137件） | 0.23 s（137件） | 0.23 s（137件） |
+
+- **フレッシュビルドは約151秒から約20秒になりました（約87%の短縮）。** 多対多の宣言を残したままで、回避策の版（18.5秒）と同じくらいの時間です。
+- **対照の 0.1.4 は、最初の計測（139.4秒）より約8%遅く出ました。** 上の表は、同じ日に測った列どうしで比べてください。
+- **0.1.5 と 0.1.6 の差は、Taskboard では計測のばらつきの範囲です。** 28モデルの Taskboard で効いていたのは、#552 が直した多対多の入れ子のほうでした。
+- **単体テスト137件と `clippy -D warnings` は、どのバージョンでも通りました。**
+
+測り直していないものもあります。
+
+- フィーチャーテストの実行、編集から最初のレスポンスまで（どちらも Postgres が必要）
+- 0.1.4 の release ビルド（最初の計測では152.9秒）
+- CI の時間
+
+生データは [`results/taskboard-versions.json`](results/taskboard-versions.json) と [`results/taskboard-versions.log`](results/taskboard-versions.log) にあります（[`bench_taskboard_versions.py`](bench_taskboard_versions.py) で計測）。
 
 ### CI（GitHub Actions、ジョブを並列実行）
 
@@ -509,6 +546,7 @@ impl<N: Send + Sync + 'static> JoinItem<N> for () {
 | `experiments/relation-graph-min/` | 上の現象を、8モデル・118行の単独のクレートで再現したもの。フレームワーク側の修正案（`laravel-rust-database-0.1.4.patch`）も置いています |
 | `experiments/relation-graph/` | Taskboard のモデルの関連だけを写したクレートで、コンパイル時間の原因を切り分ける実験 |
 | `bench_taskboard.py` | Taskboard の Rust（1クレート・分割版）と PHP の計測 |
+| `bench_taskboard_versions.py` | Taskboard の Rust 版を、laravel-rust のバージョンを変えて計測（Postgres が要らない項目だけ） |
 | `.github/workflows/bench-ci.yml`, `ci_timings.py` | CI（並列ジョブ）での計測と、ジョブ時間の集計 |
 | `e2e_rust.py` | Rust の編集 → ビルド → 再起動 → 初回応答を通しで計測 |
 | `results/` | 生データ（JSON）とログ |
@@ -540,6 +578,12 @@ python3 bench_complex.py rust-app /tmp/complex results/complex.json 25 50 100
 ```bash
 python3 bench_taskboard.py /tmp/taskboard results/taskboard.json rust rust-trimmed rust-split php
 ```
+
+```bash
+RUSTUP_TOOLCHAIN=1.99.1 python3 bench_taskboard_versions.py /tmp/taskboard-versions results/taskboard-versions.json 0.1.6 0.1.5 0.1.4 --no-release=0.1.4
+```
+
+最後のコマンドは Docker を使いません。
 
 `setup.sh` は次の準備をします。
 

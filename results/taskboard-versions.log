@@ -1,0 +1,36 @@
+[taskboard, laravel-rust 0.1.6, rustc 1.99.1 (58cf8f9c3 2026-10-13)]
+  cold_build (with dependencies): 60.30s
+  fresh_build: median 20.06s  ['19.16', '21.60', '20.06']
+  incr_build_domain: median 3.13s  ['3.13', '3.20', '3.13', '3.05', '3.18']
+  incr_build_handler: median 3.28s  ['3.19', '3.55', '3.28', '3.36', '3.18']
+  incr_build_model: median 2.97s  ['2.91', '2.98', '3.01', '2.97', '2.92']
+  incr_check: median 1.24s  ['1.21', '1.24', '1.22', '1.24', '1.24']
+  incr_clippy: median 2.56s  ['2.46', '2.56', '2.89']
+  incr_unit_test_build: median 2.27s  ['2.67', '2.18', '2.27']
+  incr_feature_test_build: median 4.34s  ['5.95', '4.34', '4.28']
+  unit_test_run: ['0.24', '0.21'] (137 tests)
+  release_fresh_build: ['42.06', '42.21']
+[taskboard, laravel-rust 0.1.5, rustc 1.99.1 (58cf8f9c3 2026-10-13)]
+  cold_build (with dependencies): 56.10s
+  fresh_build: median 20.89s  ['21.95', '20.89', '20.15']
+  incr_build_domain: median 3.09s  ['3.05', '3.09', '3.11', '3.35', '3.06']
+  incr_build_handler: median 3.28s  ['3.18', '3.28', '3.74', '3.28', '3.22']
+  incr_build_model: median 2.97s  ['2.93', '3.01', '2.97', '2.88', '3.06']
+  incr_check: median 1.37s  ['1.37', '1.33', '1.38', '1.38', '1.29']
+  incr_clippy: median 2.68s  ['2.78', '2.68', '2.62']
+  incr_unit_test_build: median 2.27s  ['2.82', '2.25', '2.27']
+  incr_feature_test_build: median 5.48s  ['7.26', '5.48', '4.40']
+  unit_test_run: ['0.24', '0.22'] (137 tests)
+  release_fresh_build: ['44.32', '49.80']
+[taskboard, laravel-rust 0.1.4, rustc 1.99.1 (58cf8f9c3 2026-10-13)]
+  cold_build (with dependencies): 179.52s
+  fresh_build: median 150.59s  ['151.07', '150.59', '146.34']
+  incr_build_domain: median 5.79s  ['5.70', '6.20', '5.79', '5.82', '5.53']
+  incr_build_handler: median 5.58s  ['6.12', '5.58', '5.69', '5.41', '5.32']
+  incr_build_model: median 5.41s  ['5.14', '5.56', '5.41', '5.38', '5.68']
+  incr_check: median 1.39s  ['1.83', '1.39', '1.38', '1.45', '1.33']
+  incr_clippy: median 7.55s  ['7.55', '7.41', '7.66']
+  incr_unit_test_build: median 2.30s  ['2.74', '2.27', '2.30']
+  incr_feature_test_build: median 6.95s  ['9.31', '6.95', '6.82']
+  unit_test_run: ['0.24', '0.25'] (137 tests)
+done
